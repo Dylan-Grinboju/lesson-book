@@ -334,7 +334,7 @@ function renderWeek() {
   let html = header('יומן שבועי', weekLabel, 'week-prev', 'week-next', back);
 
   if (!S.data.students.length) {
-    return html + `<section class="first-lesson"><div><h2>עוד אין תלמידים ביומן</h2><p>אחרי הוספת תלמיד ושעה קבועה, השיעורים יופיעו כאן בכל שבוע.</p><button class="primary" data-act="student-new">${icon('plus')} הוספת תלמיד ראשון</button></div><img src="assets/studio-piano.jpg" alt=""></section>`;
+    return html + `<section class="first-lesson"><h2>עוד אין תלמידים ביומן</h2><p>אחרי הוספת תלמיד ושעה קבועה, השיעורים יופיעו כאן בכל שבוע.</p><button class="primary" data-act="student-new">${icon('plus')} הוספת תלמיד ראשון</button></section>`;
   }
 
   html += `<div class="summary"><span>שיעורים שהתקיימו <b>${num(totals.count)}</b></span><span>הכנסה משיעורים <b>${m(totals.total)}</b></span></div>`;
@@ -576,13 +576,13 @@ function renderSettings() {
 
 function renderSignIn() {
   return `<header class="mast"><div class="mast-inner">${brand()}</div></header>
-    <main class="cover"><div class="cover-copy">
+    <main class="cover">
       <h1>הכניסה ליומן</h1>
       <p>השיעורים, התלמידים והתשלומים שלך במקום אחד.</p>
       <button class="primary wide" data-act="signin">כניסה עם Google ${icon('left')}</button>
       <small>${icon('cloud')} השינויים ביומן מגובים אוטומטית בענן.</small>
       ${S.signInError ? `<p role="alert" class="bad small">${esc(S.signInError)}</p>` : ''}
-    </div><img class="cover-photo" src="assets/studio-piano.jpg" alt=""></main>`;
+    </main>`;
 }
 
 function renderSheet() {

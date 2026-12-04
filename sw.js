@@ -4,7 +4,7 @@
 const CACHE = 'lesson-book-v2';
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'logic.js', 'store.js', 'firebase-config.js',
-  'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'assets/studio-piano.jpg',
+  'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'assets/fonts/rubik-hebrew.woff2', 'assets/fonts/rubik-latin.woff2',
 ];
 
@@ -16,6 +16,8 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => caches.open(CACHE))
+      .then((cache) => cache.delete('assets/studio-piano.jpg'))
       .then(() => self.clients.claim()),
   );
 });
