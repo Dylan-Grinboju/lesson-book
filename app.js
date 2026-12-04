@@ -286,20 +286,39 @@ async function importBackup(file) {
 
 // ---------- rendering ----------
 
+const iconPaths = {
+  week: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3"/>',
+  month: '<path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM8 8h8M8 12h6"/>',
+  income: '<path d="M3 4v16h18M7 16v-4m5 4V8m5 8V5"/>',
+  students: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m0-15a3 3 0 0 1 0 6m3 3a5 5 0 0 1 3 5"/>',
+  right: '<path d="m9 6 6 6-6 6"/>',
+  left: '<path d="m15 6-6 6 6 6"/>',
+  settings: '<path d="M3 6h4m5 0h9M3 12h10m5 0h3M3 18h3m5 0h10"/><circle cx="9.5" cy="6" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="8.5" cy="18" r="2.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  cloud: '<path d="M7 18a5 5 0 1 1 0-10 6 6 0 0 1 11.5 2A4 4 0 0 1 18 18z"/><path d="m9 13 2 2 4-4"/>',
+};
+function icon(name) {
+  return `<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[name]}</svg>`;
+}
+
+function brand() {
+  return '<div class="brand"><img src="icons/icon.svg" width="38" height="38" alt=""><span>יומן שיעורים</span></div>';
+}
+
 function statusLine() {
   const s = S.status;
   if (s.state === 'local') return `<div class="status warn">מצב בדיקה: הנתונים נשמרים רק בדפדפן הזה, בלי גיבוי</div>`;
   if (s.state === 'error') return `<div class="status bad">⚠ הגיבוי נכשל: ${esc(s.message)}</div>`;
-  if (s.state === 'pending') return `<div class="status pending">⏳ שמור בטלפון, יגובה כשיהיה אינטרנט</div>`;
+  if (s.state === 'pending') return `<div class="status pending">שמור בטלפון, יגובה כשיהיה אינטרנט</div>`;
   const t = s.at ? s.at.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '';
-  return `<div class="status ok">☁ מגובה ${t ? num(t) : ''}</div>`;
+  return `<div class="status ok">${icon('cloud')} מגובה ${t ? num(t) : ''}</div>`;
 }
 
-function header(title, prevAct, nextAct, extra = '') {
+function header(title, period, prevAct, nextAct, extra = '') {
   return `<header class="bar">
-    <button class="nav" data-act="${prevAct}" aria-label="הקודם">‹</button>
-    <div class="title"><h1>${title}</h1>${extra}</div>
-    <button class="nav" data-act="${nextAct}" aria-label="הבא">›</button>
+    <div class="title"><h1>${title}</h1><p class="period">${period}</p></div>
+    <div class="pager">${extra}<button class="nav" data-act="${prevAct}" aria-label="הקודם">${icon('right')}</button>
+    <button class="nav" data-act="${nextAct}" aria-label="הבא">${icon('left')}</button></div>
   </header>`;
 }
 
@@ -310,14 +329,15 @@ function renderWeek() {
   S.entries = new Map();
   const totals = weekTotals(entries);
   const back = start !== weekStart(t) ? `<button class="link" data-act="week-today">חזרה להיום</button>` : '';
-  let html = header(`${num(shortDate(start))} – ${num(shortDate(addDays(start, 6)))}`, 'week-prev', 'week-next', back);
-  html += statusLine();
+  const dateFormat = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'long', year: 'numeric' });
+  const weekLabel = dateFormat.formatRange(new Date(start + 'T12:00'), new Date(addDays(start, 6) + 'T12:00'));
+  let html = header('יומן שבועי', weekLabel, 'week-prev', 'week-next', back);
 
   if (!S.data.students.length) {
-    return html + `<div class="empty"><p>עוד אין תלמידים.</p><button class="primary" data-act="student-new">הוספת תלמיד ראשון</button></div>`;
+    return html + `<section class="first-lesson"><div><h2>עוד אין תלמידים ביומן</h2><p>אחרי הוספת תלמיד ושעה קבועה, השיעורים יופיעו כאן בכל שבוע.</p><button class="primary" data-act="student-new">${icon('plus')} הוספת תלמיד ראשון</button></div><img src="assets/studio-piano.jpg" alt=""></section>`;
   }
 
-  html += `<div class="summary">השבוע: ${lessonsCount(totals.count)} · ${m(totals.total)}</div>`;
+  html += `<div class="summary"><span>שיעורים שהתקיימו <b>${num(totals.count)}</b></span><span>הכנסה משיעורים <b>${m(totals.total)}</b></span></div>`;
   const days = new Map();
   for (let i = 0; i < 7; i++) {
     const d = addDays(start, i);
@@ -327,8 +347,9 @@ function renderWeek() {
     if (!days.has(e.date)) days.set(e.date, []);
     days.get(e.date).push(e);
   }
+  if (!days.size) html += '<p class="empty muted">אין שיעורים בשבוע הזה</p>';
   for (const [date, list] of [...days].sort(([a], [b]) => a.localeCompare(b))) {
-    html += `<h2 class="day${date === t ? ' today' : ''}">${dayLabel(date)}${date === t ? ' · היום' : ''}</h2>`;
+    html += `<h2 class="day${date === t ? ' today' : ''}">${DAYS[weekday(date)]} <span>${num(shortDate(date))}</span>${date === t ? '<small>היום</small>' : ''}</h2>`;
     if (!list.length) html += `<p class="muted small">אין שיעורים היום</p>`;
     for (const e of list) html += renderEntry(e);
   }
@@ -394,7 +415,7 @@ function toggle(act, id, on, label, disabled = false) {
 function renderMonth() {
   const month = S.billMonth;
   const { rows, totals } = monthSummary(S.data.students, S.data.lessons, S.data.bills, month);
-  let html = header(monthLabel(month), 'bill-prev', 'bill-next');
+  let html = header('סוף חודש', monthLabel(month), 'bill-prev', 'bill-next');
   html += `<div class="cards">
     <div class="card"><small>נשאר לגבות</small><b>${m(totals.open)}</b></div>
     <div class="card"><small>קבלות חסרות</small><b>${num(totals.missingReceipts)}</b></div>
@@ -441,7 +462,7 @@ function renderIncome() {
   const max = Math.max(...months, 1);
   const cur = Number(month.slice(5, 7)) - 1;
 
-  let html = header(monthLabel(month), 'income-prev', 'income-next');
+  let html = header('הכנסות', monthLabel(month), 'income-prev', 'income-next');
   html += `<div class="cards">
     <div class="card"><small>סה״כ החודש</small><b>${m(totals.total + extras.total)}</b>${extras.total ? `<small>שיעורים ${m(totals.total)}</small><small>נוספות ${m(extras.total)}</small>` : ''}</div>
     <div class="card"><small>שיעורים</small><b>${num(totals.count)}</b></div>
@@ -455,8 +476,8 @@ function renderIncome() {
     ${extras.list.map((e) => `<div class="extra-row"><span>${esc(e.note || 'הכנסה נוספת')}</span>${m(e.amount)}
       <button class="icon" data-act="income-del" data-id="${esc(e.id)}" aria-label="מחיקה">✕</button></div>`).join('')}
     <div class="extra-add">
-      <input data-extra="note" placeholder="תיאור (לא חובה)" value="${esc(S.extraDraft.note)}" autocomplete="off">
-      <input data-extra="amount" type="number" inputmode="numeric" min="0" placeholder="סכום ₪" value="${esc(S.extraDraft.amount)}">
+      <input data-extra="note" aria-label="תיאור ההכנסה (לא חובה)" placeholder="תיאור (לא חובה)" value="${esc(S.extraDraft.note)}" autocomplete="off">
+      <input data-extra="amount" aria-label="סכום בשקלים" type="number" inputmode="numeric" min="0" placeholder="סכום ₪" value="${esc(S.extraDraft.amount)}">
       <button data-act="income-add">הוספה</button>
     </div>
   </section>
@@ -481,11 +502,11 @@ function renderStudents() {
   const t = today();
   const active = activeStudents();
   const archived = S.data.students.filter((s) => s.archivedAt).sort((a, b) => a.name.localeCompare(b.name, 'he'));
-  let html = `<header class="bar"><span class="nav"></span><div class="title"><h1>תלמידים</h1></div>
-    <button class="nav" data-act="settings" aria-label="הגדרות וגיבוי">⚙</button></header>`;
-  html += `<button class="primary wide" data-act="student-new">+ תלמיד חדש</button>`;
+  let html = `<header class="bar"><div class="title"><h1>תלמידים</h1></div>
+    <button class="nav" data-act="settings" aria-label="הגדרות וגיבוי">${icon('settings')}</button>
+    <button class="primary" data-act="student-new">${icon('plus')} תלמיד חדש</button></header>`;
   const row = (s) => `<button class="srow" data-act="student-open" data-id="${esc(s.id)}">
-      <span class="who"><b>${esc(s.name)}</b><small>${esc(slotsSummary(s, t)) || 'אין שעה קבועה'}</small></span>
+      <span class="initial" aria-hidden="true">${esc(Array.from(s.name.trim())[0])}</span><span class="who"><b>${esc(s.name)}</b><small>${esc(slotsSummary(s, t)) || 'אין שעה קבועה'}</small></span>
       <span class="meta">${m(s.price)}<small>${payLabel(s.defaultPay)}</small></span></button>`;
   html += active.map(row).join('') || `<p class="muted empty">עוד אין תלמידים</p>`;
   if (archived.length) {
@@ -504,7 +525,7 @@ function renderStudentEdit() {
     .filter(({ s }) => !s.to || s.to > t)
     .sort((a, b) => a.s.weekday - b.s.weekday || a.s.time.localeCompare(b.s.time));
   let html = `<header class="bar"><button class="nav" data-act="student-back" aria-label="חזרה">→</button>
-    <div class="title"><h1>${d.id ? esc(d.name || 'תלמיד') : 'תלמיד חדש'}</h1></div><span class="nav"></span></header>
+    <div class="title"><h1>${d.id ? esc(d.name || 'תלמיד') : 'תלמיד חדש'}</h1></div></header>
   <div class="form">
     <label class="field"><span>שם</span><input data-field="name" value="${esc(d.name)}" autocomplete="off"></label>
     <label class="field"><span>מחיר לשיעור (₪)</span><input data-field="price" type="number" inputmode="numeric" min="0" value="${esc(d.price)}"></label>
@@ -539,7 +560,7 @@ function renderSettings() {
   const u = S.user;
   const counts = `${S.data.students.length} תלמידים · ${S.data.lessons.length} שיעורים`;
   let html = `<header class="bar"><button class="nav" data-act="settings-back" aria-label="חזרה">→</button>
-    <div class="title"><h1>הגדרות וגיבוי</h1></div><span class="nav"></span></header>${statusLine()}<div class="form">`;
+    <div class="title"><h1>הגדרות וגיבוי</h1></div></header><div class="form">`;
   if (S.backend.mode === 'cloud') {
     html += `<div class="field"><span>מחובר/ת בתור</span><p>${esc(u?.displayName || '')} ${u?.email ? `<bdi>${esc(u.email)}</bdi>` : ''}</p></div>
       <p class="muted small">כל שינוי נשמר בטלפון ומגובה אוטומטית בענן של Google. אפשר להיכנס מכל טלפון או מחשב עם אותו חשבון.</p>`;
@@ -554,13 +575,14 @@ function renderSettings() {
 }
 
 function renderSignIn() {
-  return `<div class="signin">
-    <img src="icons/icon.svg" alt="" width="96" height="96">
-    <h1>יומן שיעורים</h1>
-    <p>כניסה עם חשבון Google כדי שהנתונים יגובו אוטומטית.</p>
-    <button class="primary wide" data-act="signin">כניסה עם Google</button>
-    ${S.signInError ? `<p class="bad small">${esc(S.signInError)}</p>` : ''}
-  </div>`;
+  return `<header class="mast"><div class="mast-inner">${brand()}</div></header>
+    <main class="cover"><div class="cover-copy">
+      <h1>הכניסה ליומן</h1>
+      <p>השיעורים, התלמידים והתשלומים שלך במקום אחד.</p>
+      <button class="primary wide" data-act="signin">כניסה עם Google ${icon('left')}</button>
+      <small>${icon('cloud')} השינויים ביומן מגובים אוטומטית בענן.</small>
+      ${S.signInError ? `<p role="alert" class="bad small">${esc(S.signInError)}</p>` : ''}
+    </div><img class="cover-photo" src="assets/studio-piano.jpg" alt=""></main>`;
 }
 
 function renderSheet() {
@@ -643,19 +665,19 @@ function renderSheet() {
       <button class="primary wide" data-act="extra-save" ${students.length ? '' : 'disabled'}>הוספה</button>`;
   }
   return `<div class="scrim" data-act="sheet-close"></div>
-    <div class="sheet" role="dialog" aria-modal="true"><button class="sheet-x" data-act="sheet-close" aria-label="סגירה">✕</button>${body}</div>`;
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-heading"><button class="sheet-x" data-act="sheet-close" aria-label="סגירה">✕</button>${body.replace('<h3>', '<h3 id="sheet-heading">')}</div>`;
 }
 
 const TABS = [
-  ['week', '📅', 'השבוע'],
-  ['month', '🧾', 'סוף חודש'],
-  ['income', '₪', 'הכנסות'],
-  ['students', '👥', 'תלמידים'],
+  ['week', 'השבוע'],
+  ['month', 'סוף חודש'],
+  ['income', 'הכנסות'],
+  ['students', 'תלמידים'],
 ];
 
 function render() {
   if (S.user === undefined || (S.user && !S.loaded)) {
-    root.innerHTML = `<div class="loading">טוען…</div>`;
+    root.innerHTML = `<div class="loading" role="status"><img src="icons/icon.svg" width="44" height="44" alt="">טוען את היומן…</div>`;
     return;
   }
   if (S.user === null) {
@@ -665,8 +687,9 @@ function render() {
   const screens = { week: renderWeek, month: renderMonth, income: renderIncome, students: renderStudents, student: renderStudentEdit, settings: renderSettings };
   const tab = S.view === 'student' || S.view === 'settings' ? 'students' : S.view;
   const scrollY = window.scrollY;
-  root.innerHTML = `<main>${screens[S.view]()}</main>
-    <nav class="tabs">${TABS.map(([id, icon, label]) => `<button data-act="tab" data-tab="${id}" class="${tab === id ? 'on' : ''}"><b>${icon}</b>${label}</button>`).join('')}</nav>
+  root.innerHTML = `<header class="mast"><div class="mast-inner">${brand()}
+    <nav class="tabs" aria-label="ניווט ראשי">${TABS.map(([id, label]) => `<button data-act="tab" data-tab="${id}" ${tab === id ? 'class="on" aria-current="page"' : ''}>${icon(id)}${label}</button>`).join('')}</nav>
+    ${statusLine()}</div></header><main>${screens[S.view]()}</main>
     ${renderSheet()}
     ${S.toast ? `<div class="toast" role="status"><span>${esc(S.toast.text)}</span>${S.toast.undo ? '<button data-act="undo">ביטול</button>' : ''}</div>` : ''}`;
   window.scrollTo(0, scrollY);

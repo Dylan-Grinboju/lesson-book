@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#2563eb"/>
-  <!-- notebook, centered inside the maskable safe zone -->
-  <rect x="146" y="118" width="220" height="276" rx="22" fill="#ffffff"/>
-  <rect x="146" y="118" width="40" height="276" rx="16" fill="#bfdbfe"/>
-  <g stroke="#2563eb" stroke-width="14" stroke-linecap="round">
-    <line x1="222" y1="178" x2="330" y2="178"/>
-    <line x1="222" y1="226" x2="330" y2="226"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="13" fill="#224d40"/>
+  <!-- The curved body of a grand above its keyboard, seen from overhead. -->
+  <path fill="#faf2db" d="M13 41V21c0-8 5-12 12-12 8 0 11 5 12 11 1 7 5 9 10 11 3 1 4 4 4 7v3z"/>
+  <path fill="#dcb778" d="M13 39h38v2H13z"/>
+  <g fill="#faf2db">
+    <path d="M13 44h38v9H13z"/>
   </g>
-  <path d="M220 298 l26 26 l52 -60" fill="none" stroke="#16a34a" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path stroke="#224d40" d="M18.5 44v9m5.5-9v9m5.5-9v9m5.5-9v9m5.5-9v9m5.5-9v9"/>
+  <path stroke="#224d40" stroke-width="2.8" d="M18.5 43v6m5.5-6v6m11-6v6m5.5-6v6m5.5-6v6"/>
 </svg>
