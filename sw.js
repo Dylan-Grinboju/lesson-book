@@ -5,6 +5,7 @@ const CACHE = 'lesson-book-v2';
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'logic.js', 'store.js', 'firebase-config.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'assets/studio-piano.jpg',
+  'assets/fonts/rubik-hebrew.woff2', 'assets/fonts/rubik-latin.woff2',
 ];
 
 self.addEventListener('install', (e) => {

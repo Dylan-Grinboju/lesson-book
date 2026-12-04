@@ -1,3 +1,19 @@
+@font-face {
+  font-family: "Rubik";
+  src: url("assets/fonts/rubik-hebrew.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F;
+}
+
+@font-face {
+  font-family: "Rubik";
+  src: url("assets/fonts/rubik-latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
   --bg: #f5f3eb;
   --card: #fffdf7;
@@ -16,7 +32,6 @@
   --warn: #a16207;
   --warn-bg: #fef3c7;
   --radius: 9px;
-  --display: "Noto Serif Hebrew", "Times New Roman", David, serif;
   color-scheme: light;
 }
 
@@ -48,7 +63,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Hebrew", Arial, sans-serif;
+  font: 16px/1.5 "Rubik", Arial, sans-serif;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -72,12 +87,12 @@ main {
 /* header */
 .mast { background: var(--card); border-bottom: 1px solid var(--border); }
 .mast-inner { max-width: 1160px; padding: 14px 24px; margin: auto; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
-.brand { display: flex; align-items: center; gap: 11px; white-space: nowrap; font: 700 24px/1 var(--display); }
+.brand { display: flex; align-items: center; gap: 11px; white-space: nowrap; font-size: 22px; font-weight: 600; line-height: 1.2; }
 .brand img { display: block; }
 .glyph { width: 20px; height: 20px; flex: none; vertical-align: middle; }
 .bar { display: flex; align-items: center; gap: 8px; padding: 4px 0 18px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
 .bar .title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-h1, .first-lesson h2 { font-family: var(--display); }
+h1, .first-lesson h2 { font-weight: 600; }
 .bar h1 { margin: 0; font-size: clamp(34px, 5vw, 46px); line-height: 1.2; }
 .period { margin: 4px 0 0; color: var(--muted); }
 .pager { display: flex; align-items: center; gap: 4px; }
@@ -103,7 +118,7 @@ h1, .first-lesson h2 { font-family: var(--display); }
 .day { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 19px; margin: 26px 0 9px; }
 .day::after { content: ""; height: 1px; background: var(--border); flex: 1; align-self: center; }
 .day span { color: var(--muted); font-size: 14px; font-weight: 500; }
-.day small { color: var(--primary); background: var(--tint); border-radius: 4px; padding: 1px 6px; font: 600 12px/1.5 system-ui; }
+.day small { color: var(--primary); background: var(--tint); border-radius: 4px; padding: 1px 6px; font-size: 12px; font-weight: 600; }
 .day.today { color: var(--primary); }
 .entry {
   display: block; width: 100%; text-align: inherit;
@@ -145,7 +160,7 @@ h1, .first-lesson h2 { font-family: var(--display); }
 .card { flex: 1; padding: 15px 18px; min-width: 0; overflow-wrap: anywhere; }
 .card + .card { border-inline-start: 1px solid var(--border); }
 .card small { display: block; color: var(--muted); font-size: 13px; }
-.card b { font: 700 30px/1.4 var(--display); }
+.card b { font-size: 30px; line-height: 1.4; font-weight: 600; }
 .bill { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; }
 .bill.complete { opacity: .7; }
 .bill-line { display: flex; align-items: center; gap: 8px; }
@@ -197,7 +212,7 @@ h1, .first-lesson h2 { font-family: var(--display); }
 }
 .srow .meta { display: flex; flex-direction: column; align-items: flex-end; font-size: 16px; }
 .srow .meta small { color: var(--muted); font-size: 13px; }
-.initial { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--tint); color: var(--primary); font: 700 22px var(--display); }
+.initial { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--tint); color: var(--primary); font-size: 22px; font-weight: 500; }
 .archived-toggle { margin: 10px 0; }
 
 /* forms */
@@ -302,7 +317,7 @@ textarea { resize: vertical; }
 .cover, .first-lesson { display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
 .cover { max-width: 1030px; margin: clamp(28px, 7vh, 80px) auto; width: calc(100% - 48px); padding: 0; }
 .cover-copy, .first-lesson > div { align-self: center; padding: clamp(26px, 5vw, 76px); }
-.cover h1 { font-size: clamp(46px, 5.4vw, 76px); line-height: 1.05; margin: 0; letter-spacing: -.035em; }
+.cover h1 { font-size: clamp(40px, 4.8vw, 66px); line-height: 1.15; margin: 0; }
 .cover-copy > p, .first-lesson p { color: var(--muted); margin: 18px 0 32px; font-size: 18px; max-width: 28ch; }
 .cover-copy small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 .cover-copy small .glyph { width: 16px; }
