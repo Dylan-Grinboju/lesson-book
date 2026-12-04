@@ -17,15 +17,19 @@ With Firebase configured, she signs in with Google once. Every change is written
 
 Without a config (`firebase-config.js` is `null`) the app runs in a test mode that keeps data in the browser's localStorage only, with a yellow warning.
 
-### Firebase setup (once, about 10 minutes, free Spark plan)
+### Firebase project
 
-1. <https://console.firebase.google.com> → **Add project** (Analytics not needed).
-2. **Build → Authentication → Get started → Sign-in method → Google → Enable.**
-3. **Authentication → Settings → Authorized domains → Add domain:** `dylan-grinboju.github.io`.
-4. **Build → Firestore Database → Create database**, production mode, location `me-west1` (Tel Aviv).
-5. **Firestore → Rules:** paste `firestore.rules` and **Publish**.
-6. **Project settings → General → Your apps → Web (`</>`)**: register an app (no Hosting) and copy the `firebaseConfig` object into `firebase-config.js`.
-7. Commit and push. Installed copies pick it up the next time they open online.
+Project `lesson-book-yoman` (free Spark plan), Firestore in `me-west1` (Tel Aviv). It was created with the Firebase CLI:
+
+```bash
+npx firebase-tools projects:create lesson-book-yoman
+npx firebase-tools apps:create WEB lesson-book
+npx firebase-tools deploy --only firestore:rules   # also creates the database from firebase.json
+```
+
+Google sign-in has to be turned on in the console (the CLI cannot create the OAuth client): **Authentication → Sign-in method → Google → Enable**, then **Settings → Authorized domains → Add** `dylan-grinboju.github.io`.
+
+To change the rules, edit `firestore.rules` and run `npx firebase-tools deploy --only firestore:rules`.
 
 The web config values are public identifiers, not secrets; the rules are what protect the data.
 
@@ -40,7 +44,7 @@ Plain HTML, CSS and JavaScript, no build step. The Firebase SDK loads from Googl
 | `logic.js` | Dates, week layout, month and income totals (pure, tested) |
 | `store.js` | Storage: localStorage test mode or Firestore with offline cache |
 | `firebase-config.js` | Firebase web config, `null` for test mode |
-| `firestore.rules` | Firestore security rules |
+| `firestore.rules`, `firebase.json`, `.firebaserc` | Firestore security rules and CLI project settings |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Install to home screen and offline loading |
 
 ```bash

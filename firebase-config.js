@@ -1,4 +1,10 @@
-// Paste the web app config from the Firebase console here (Project settings → Your apps → SDK setup).
-// These values are public identifiers, not secrets; access is controlled by firestore.rules.
-// While this is null the app runs in test mode and keeps data only in this browser.
-export const firebaseConfig = null;
+// Firebase web app config (Project settings → Your apps). These values are public identifiers,
+// not secrets; access is controlled by firestore.rules. Set to null to run in local test mode.
+export const firebaseConfig = {
+  apiKey: 'AIzaSyAGH5MFHXyR7DhHfcNNWX7MV1lz3u50WVA',
+  authDomain: 'lesson-book-yoman.firebaseapp.com',
+  projectId: 'lesson-book-yoman',
+  storageBucket: 'lesson-book-yoman.firebasestorage.app',
+  messagingSenderId: '270067578481',
+  appId: '1:270067578481:web:c88683bbe449454c60cdd0',
+};
