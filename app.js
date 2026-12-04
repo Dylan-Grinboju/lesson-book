@@ -40,6 +40,8 @@ const activeStudents = () =>
 const dayLabel = (iso) => `${DAYS[weekday(iso)]} ${shortDate(iso)}`;
 const lessonsCount = (n) => (n === 1 ? 'שיעור אחד' : `${n} שיעורים`);
 const payLabel = (pay) => (pay === 'cash' ? 'מזומן' : 'סוף חודש');
+// One-tap answers for "how long before did they cancel?"; amount 0 = no notice.
+const NOTICE_PICKS = [['שעה', 1, 'hours'], ['3 שעות', 3, 'hours'], ['יום', 1, 'days'], ['יומיים', 2, 'days'], ['שבוע', 7, 'days'], ['בלי הודעה', 0, 'hours']];
 
 // ---------- writes with one-step undo ----------
 
@@ -88,8 +90,10 @@ function markHeld(e, pay) {
   l.status = 'held';
   l.pay = pay;
   l.notice = null;
-  commit([lessonChange(e.lesson, l)], `${e.student.name}: ${payLabel(pay)}`);
+  commit([lessonChange(e.lesson, l)], `${e.student.name}: הגיע/ה · ${payLabel(pay)} ${money(l.price)}`);
 }
+
+const defaultPay = (student) => (student.defaultPay === 'cash' ? 'cash' : 'month');
 
 // notice: { amount, unit: 'hours' | 'days' } (amount 0 = no notice), or null when not recorded
 function markAbsent(e, notice = null) {
@@ -98,7 +102,7 @@ function markAbsent(e, notice = null) {
   l.pay = null;
   l.notice = notice;
   const when = notice ? ` · ${notice.amount ? `בוטל ${noticeLabel(notice)}` : noticeLabel(notice)}` : '';
-  commit([lessonChange(e.lesson, l)], `${e.student.name}: השיעור לא התקיים${when}`);
+  commit([lessonChange(e.lesson, l)], `${e.student.name}: בוטל${when}`);
 }
 
 function clearMark(e) {
@@ -112,8 +116,13 @@ function moveLesson(e, date, time) {
   const l = entryLesson(e);
   l.date = date;
   l.time = time;
+  if (l.status === 'absent') {
+    // A cancelled lesson that gets a new time is a postponed lesson, waiting to happen.
+    l.status = 'scheduled';
+    l.notice = null;
+  }
   const backToSlot = l.slotDate && !isMoved(l) && l.status === 'scheduled';
-  commit([lessonChange(e.lesson, backToSlot ? null : l)], `${e.student.name}: הועבר ל${dayLabel(date)} ${time}`);
+  commit([lessonChange(e.lesson, backToSlot ? null : l)], `${e.student.name}: נדחה ל${dayLabel(date)} ${time}`);
 }
 
 function deleteLesson(e) {
@@ -336,18 +345,22 @@ function renderEntry(e) {
 
   if (e.kind === 'movedAway') {
     return `<button class="entry faded" data-act="entry-menu" data-key="${esc(key)}">
-      <div class="line">${timeCell}<span class="who"><b>${esc(s.name)}</b><small>הועבר ל${dayLabel(l.date)} ${num(l.time)}</small></span><span class="chip">↩</span></div>
+      <div class="line">${timeCell}<span class="who"><b>${esc(s.name)}</b><small>נדחה ל${dayLabel(l.date)} ${num(l.time)}</small></span><span class="chip">↩</span></div>
     </button>`;
   }
 
-  let note = m(l?.price ?? s.price);
+  const def = defaultPay(s);
+  const unmarked = !l || l.status === 'scheduled';
+  let tags = '';
   if (l && isMoved(l)) {
-    note += l.slotDate === l.date
+    tags = l.slotDate === l.date
       ? ` <span class="tag">הוזז מ־${num(l.slotTime)}</span>`
-      : ` <span class="tag">הועבר מ${dayLabel(l.slotDate)}</span>`;
+      : ` <span class="tag">נדחה מ${dayLabel(l.slotDate)}</span>`;
   } else if (l && !l.slotDate) {
-    note += ` <span class="tag">שיעור נוסף</span>`;
+    tags = ` <span class="tag">שיעור נוסף</span>`;
   }
+  // Before marking, show which payment ✓ will use.
+  let note = m(l?.price ?? s.price) + (unmarked ? ` · ${payLabel(def)}` : '') + tags;
 
   if (l && l.status === 'held') {
     return `<button class="entry done" data-act="entry-menu" data-key="${esc(key)}">
@@ -357,19 +370,18 @@ function renderEntry(e) {
   }
   if (l && l.status === 'absent') {
     const notice = l.notice ? (Number(l.notice.amount) ? `בוטל ${noticeLabel(l.notice)}` : noticeLabel(l.notice)) : '';
-    const absentNote = notice ? note.replace(m(l.price ?? s.price), esc(notice)) : note;
+    const absentNote = notice ? esc(notice) + tags : note;
     return `<button class="entry done" data-act="entry-menu" data-key="${esc(key)}">
       <div class="line">${timeCell}<span class="who"><b>${esc(s.name)}</b><small>${absentNote}</small></span>
-      <span class="chip absent">✗ לא התקיים</span></div>
+      <span class="chip absent">✗ בוטל</span></div>
     </button>`;
   }
-  const def = s.defaultPay === 'cash' ? 'cash' : 'month';
   return `<div class="entry">
     <div class="line">${timeCell}<span class="who"><b>${esc(s.name)}</b><small>${note}</small></span>
       <button class="more" data-act="entry-menu" data-key="${esc(key)}" aria-label="אפשרויות נוספות">⋯</button></div>
     <div class="pay">
-      <button class="paybtn cash${def === 'cash' ? ' def' : ''}" data-act="mark" data-pay="cash" data-key="${esc(key)}">מזומן</button>
-      <button class="paybtn month${def === 'month' ? ' def' : ''}" data-act="mark" data-pay="month" data-key="${esc(key)}">סוף חודש</button>
+      <button class="attend yes" data-act="arrived" data-key="${esc(key)}">✓ הגיע/ה</button>
+      <button class="attend no" data-act="not-arrived" data-key="${esc(key)}">✗ לא הגיע/ה</button>
     </div>
   </div>`;
 }
@@ -561,33 +573,52 @@ function renderSheet() {
     const title = `${esc(e.student.name)} · ${dayLabel(e.kind === 'movedAway' ? l.date : e.date)} ${num(e.kind === 'movedAway' ? l.time : e.time)}`;
     const target = e.kind === 'movedAway' ? { ...e, kind: 'lesson', date: l.date, time: l.time } : e;
     const btns = [];
-    if (!l || l.status !== 'held' || l.pay !== 'cash') btns.push(`<button class="paybtn cash" data-act="sheet-mark" data-pay="cash">התקיים · מזומן</button>`);
-    if (!l || l.status !== 'held' || l.pay !== 'month') btns.push(`<button class="paybtn month" data-act="sheet-mark" data-pay="month">התקיים · סוף חודש</button>`);
-    if (!l || l.status !== 'absent') btns.push(`<button class="secondary" data-act="sheet-absent">לא התקיים (ביטול)</button>`);
+    const held = l?.status === 'held';
+    for (const pay of ['cash', 'month']) {
+      if (held && l.pay === pay) continue;
+      btns.push(`<button class="paybtn ${pay}" data-act="sheet-mark" data-pay="${pay}">${held ? `שינוי ל${payLabel(pay)}` : `הגיע/ה · ${payLabel(pay)}`}</button>`);
+    }
+    if (l?.status !== 'absent') btns.push(`<button class="secondary" data-act="sheet-absent">בוטל</button>`);
     else btns.push(`<button class="secondary" data-act="sheet-absent">${l.notice ? 'שינוי זמן הביטול' : 'כמה זמן מראש ביטל/ה?'}</button>`);
-    btns.push(`<button class="secondary" data-act="sheet-move">${l && isMoved(l) ? 'העברה למועד אחר' : 'הועבר ליום אחר'}</button>`);
+    btns.push(`<button class="secondary" data-act="sheet-move">${held ? 'שינוי תאריך או שעה' : 'נדחה למועד אחר'}</button>`);
     if (l && l.slotDate && isMoved(l)) btns.push(`<button class="secondary" data-act="sheet-move-back">החזרה למועד הקבוע (${dayLabel(l.slotDate)} ${num(l.slotTime)})</button>`);
     if (l && (l.status === 'held' || l.status === 'absent')) btns.push(`<button class="secondary" data-act="sheet-clear">ביטול הסימון</button>`);
     if (l && !l.slotDate) btns.push(`<button class="danger" data-act="sheet-delete">מחיקת השיעור</button>`);
     sh.target = target;
     body = `<h3>${title}</h3><div class="sheet-actions">${btns.join('')}</div>`;
+  } else if (sh.type === 'why') {
+    const e = sh.target;
+    body = `<h3>${esc(e.student.name)} לא הגיע/ה</h3>
+      <p class="sub">${dayLabel(e.date)} · ${num(e.time)}</p>
+      <button class="big bad" data-act="why-cancel">✗ בוטל<small>השיעור לא יתקיים ולא ייגבה עליו כסף</small></button>
+      <button class="big move" data-act="why-move">↪ נדחה למועד אחר<small>בחירת יום ושעה חדשים</small></button>`;
   } else if (sh.type === 'move') {
     const e = sh.target;
     const start = weekStart(e.date);
-    const chips = [];
-    for (let i = 0; i < 7; i++) {
-      const d = addDays(start, i);
-      chips.push(`<button class="${sh.date === d ? 'sel' : ''}" data-act="move-date" data-date="${d}">${DAYS_SHORT[i]} ${num(shortDate(d))}</button>`);
-    }
-    body = `<h3>${esc(e.student.name)}: לאיזה יום?</h3>
-      <div class="days">${chips.join('')}</div>
+    const week = (from) => {
+      const chips = [];
+      for (let i = 0; i < 7; i++) {
+        const d = addDays(from, i);
+        const cls = [sh.date === d ? 'sel' : '', d === e.date ? 'orig' : ''].join(' ').trim();
+        chips.push(`<button class="${cls}" data-act="move-date" data-date="${d}"><b>${DAYS_SHORT[i]}</b>${num(shortDate(d))}</button>`);
+      }
+      return `<div class="days">${chips.join('')}</div>`;
+    };
+    body = `<h3>${esc(e.student.name)}: לאיזה מועד?</h3>
+      <p class="sub">במקום ${dayLabel(e.date)} · ${num(e.time)}</p>
+      <div class="wk">${start === weekStart(today()) ? 'השבוע' : `שבוע ${num(shortDate(start))}`}</div>${week(start)}
+      <div class="wk">${start === weekStart(today()) ? 'שבוע הבא' : `שבוע ${num(shortDate(addDays(start, 7)))}`}</div>${week(addDays(start, 7))}
       <div class="row2">
         <label class="field"><span>תאריך</span><input type="date" data-sheet="date" value="${sh.date}"></label>
         <label class="field"><span>שעה</span><input type="time" data-sheet="time" value="${sh.time}" step="300"></label>
       </div>
       <button class="primary wide" data-act="move-save">שמירה</button>`;
   } else if (sh.type === 'absent') {
-    body = `<h3>${esc(sh.target.student.name)}: כמה זמן מראש הודיע/ה על הביטול?</h3>
+    const quick = NOTICE_PICKS.map(([label, amount, unit]) =>
+      `<button data-act="absent-quick" data-amount="${amount}" data-unit="${unit}">${label}</button>`).join('');
+    body = `<h3>${esc(sh.target.student.name)}: בוטל</h3>
+      <p class="sub">כמה זמן מראש הודיע/ה?</p>
+      <div class="quick">${quick}</div>
       <div class="row2">
         <label class="field"><span>כמה</span><input type="number" inputmode="numeric" min="1" data-sheet="amount" value="${esc(sh.amount)}"></label>
         <div class="field"><span>יחידה</span><div class="seg">
@@ -595,9 +626,10 @@ function renderSheet() {
           <button data-act="absent-unit" data-unit="days" class="${sh.unit === 'days' ? 'sel' : ''}">ימים</button>
         </div></div>
       </div>
-      <button class="primary wide" data-act="absent-save">שמירה</button>
-      <button class="secondary wide" data-act="absent-none">לא הודיע/ה מראש</button>
-      <button class="link wide" data-act="absent-skip">בלי לציין</button>`;
+      <div class="pair">
+        <button class="big primary" data-act="absent-save">שמירה<small>עם הזמן שמולא</small></button>
+        <button class="big" data-act="absent-skip">בוטל בלי פירוט<small>בלי לציין זמן</small></button>
+      </div>`;
   } else if (sh.type === 'extra') {
     const students = activeStudents();
     body = `<h3>שיעור נוסף</h3>
@@ -670,7 +702,13 @@ const actions = {
   'income-add': addExtraIncome,
   'income-del': (el) => deleteExtraIncome(el.dataset.id),
 
-  mark: (el) => markHeld(S.entries.get(el.dataset.key), el.dataset.pay),
+  arrived: (el) => {
+    const e = S.entries.get(el.dataset.key);
+    markHeld(e, defaultPay(e.student));
+  },
+  'not-arrived': (el) => (S.sheet = { type: 'why', target: S.entries.get(el.dataset.key) }),
+  'why-cancel': () => actions['sheet-absent'](),
+  'why-move': () => actions['sheet-move'](),
   'entry-menu': (el) => (S.sheet = { type: 'entry', entry: S.entries.get(el.dataset.key) }),
   'sheet-close': () => (S.sheet = null),
   'sheet-mark': (el) => {
@@ -691,10 +729,10 @@ const actions = {
     S.sheet = null;
     markAbsent(target, { amount, unit });
   },
-  'absent-none': () => {
+  'absent-quick': (el) => {
     const t = S.sheet.target;
     S.sheet = null;
-    markAbsent(t, { amount: 0, unit: 'hours' });
+    markAbsent(t, { amount: Number(el.dataset.amount), unit: el.dataset.unit });
   },
   'absent-skip': () => {
     const t = S.sheet.target;

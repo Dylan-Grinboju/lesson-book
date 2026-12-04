@@ -110,9 +110,10 @@ main {
   flex: 1; min-height: 48px; border-radius: 12px; font-size: 17px; font-weight: 600;
   background: none; border: 2px solid var(--border); color: var(--text);
 }
-.paybtn.cash.def { background: var(--cash-bg); border-color: var(--cash); color: var(--cash); }
-.paybtn.month.def { background: var(--month-bg); border-color: var(--month); color: var(--month); }
-.paybtn:active { transform: scale(.98); }
+.paybtn:active, .attend:active, .big:active { transform: scale(.98); }
+.attend { flex: 1; min-height: 50px; border-radius: 12px; font-size: 17px; font-weight: 700; border: 2px solid; }
+.attend.yes { background: var(--cash-bg); border-color: var(--cash); color: var(--cash); }
+.attend.no { background: var(--card); border-color: var(--bad); color: var(--bad); }
 .add {
   width: 100%; min-height: 48px; margin-top: 10px;
   border: 2px dashed var(--border); background: none; border-radius: var(--radius);
@@ -236,8 +237,26 @@ textarea { resize: vertical; }
 .sheet-actions .paybtn { flex: none; }
 .sheet-actions .paybtn.cash { border-color: var(--cash); color: var(--cash); }
 .sheet-actions .paybtn.month { border-color: var(--month); color: var(--month); }
-.days { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 4px; }
-.days button { min-height: 46px; border: 1px solid var(--border); background: var(--card); border-radius: 10px; font-size: 15px; }
+.sheet .sub { margin: -8px 0 12px; color: var(--muted); font-size: 15px; }
+.big {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  width: 100%; min-height: 66px; margin-bottom: 8px; border-radius: 14px;
+  border: 2px solid var(--border); background: var(--card); font-size: 18px; font-weight: 700;
+}
+.big small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.big.bad { border-color: var(--bad); color: var(--bad); background: var(--bad-bg); }
+.big.move { border-color: var(--warn); color: var(--warn); background: var(--warn-bg); }
+.big.primary { border-color: var(--primary); background: var(--primary); color: #fff; }
+.big.primary small { color: #fff; opacity: .85; }
+.pair { display: flex; gap: 8px; margin-top: 4px; }
+.pair .big { flex: 1; margin: 0; }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.quick button { min-height: 40px; border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: 4px 14px; font-size: 15px; }
+.wk { font-size: 13px; color: var(--muted); margin: 6px 0 4px; }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 4px; }
+.days button { min-height: 48px; border: 1px solid var(--border); background: var(--card); border-radius: 9px; font-size: 12px; line-height: 1.2; padding: 2px; }
+.days button b { display: block; font-size: 15px; }
+.days button.orig { border-style: dashed; color: var(--muted); }
 .days button.sel { border: 2px solid var(--primary); color: var(--primary); font-weight: 700; }
 
 /* toast */
@@ -248,6 +267,7 @@ textarea { resize: vertical; }
   background: #1f2937; color: #fff; border-radius: 12px; padding: 10px 14px; font-size: 16px;
   box-shadow: 0 6px 20px rgba(0,0,0,.25);
 }
+.sheet ~ .toast { inset: calc(12px + env(safe-area-inset-top)) 12px auto 12px; } /* keep the sheet's buttons visible */
 .toast span { flex: 1; }
 .toast button { border: 0; background: none; color: #93c5fd; font-weight: 700; font-size: 16px; padding: 6px; }
 

@@ -63,7 +63,7 @@ export function noticeLabel(notice) {
   if (!notice) return '';
   const n = Number(notice.amount);
   if (!n) return 'בלי הודעה מראש';
-  if (notice.unit === 'days') return n === 1 ? 'יום לפני' : n === 2 ? 'יומיים לפני' : `${n} ימים לפני`;
+  if (notice.unit === 'days') return n === 7 ? 'שבוע לפני' : n === 1 ? 'יום לפני' : n === 2 ? 'יומיים לפני' : `${n} ימים לפני`;
   return n === 1 ? 'שעה לפני' : n === 2 ? 'שעתיים לפני' : `${n} שעות לפני`;
 }
 

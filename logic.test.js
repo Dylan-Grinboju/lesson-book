@@ -27,6 +27,7 @@ test('date helpers', () => {
   assert.equal(noticeLabel({ amount: 1, unit: 'days' }), 'יום לפני');
   assert.equal(noticeLabel({ amount: 2, unit: 'days' }), 'יומיים לפני');
   assert.equal(noticeLabel({ amount: 3, unit: 'days' }), '3 ימים לפני');
+  assert.equal(noticeLabel({ amount: 7, unit: 'days' }), 'שבוע לפני');
 });
 
 test('unmarked slots come from the weekly schedule', () => {
