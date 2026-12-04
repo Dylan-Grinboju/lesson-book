@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDays, addMonths, weekStart, weekday, defaultBillMonth, money, monthExtras,
+  addDays, addMonths, weekStart, weekday, defaultBillMonth, money, monthExtras, noticeLabel,
   weekEntries, weekTotals, monthSummary, yearByMonth, billId, slotsSummary,
 } from './logic.js';
 
@@ -19,6 +19,14 @@ test('date helpers', () => {
   assert.equal(defaultBillMonth('2026-12-04'), '2026-11');
   assert.equal(defaultBillMonth('2026-12-20'), '2026-12');
   assert.equal(money(1050), '₪1,050');
+  assert.equal(noticeLabel(null), '');
+  assert.equal(noticeLabel({ amount: 0, unit: 'hours' }), 'בלי הודעה מראש');
+  assert.equal(noticeLabel({ amount: 1, unit: 'hours' }), 'שעה לפני');
+  assert.equal(noticeLabel({ amount: 2, unit: 'hours' }), 'שעתיים לפני');
+  assert.equal(noticeLabel({ amount: 5, unit: 'hours' }), '5 שעות לפני');
+  assert.equal(noticeLabel({ amount: 1, unit: 'days' }), 'יום לפני');
+  assert.equal(noticeLabel({ amount: 2, unit: 'days' }), 'יומיים לפני');
+  assert.equal(noticeLabel({ amount: 3, unit: 'days' }), '3 ימים לפני');
 });
 
 test('unmarked slots come from the weekly schedule', () => {

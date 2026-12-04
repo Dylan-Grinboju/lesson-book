@@ -58,6 +58,15 @@ export function money(n) {
   return `₪${v.toLocaleString('en-US')}`;
 }
 
+/** "3 שעות לפני", "יומיים לפני"... for how long before the lesson it was cancelled; amount 0 = no notice. */
+export function noticeLabel(notice) {
+  if (!notice) return '';
+  const n = Number(notice.amount);
+  if (!n) return 'בלי הודעה מראש';
+  if (notice.unit === 'days') return n === 1 ? 'יום לפני' : n === 2 ? 'יומיים לפני' : `${n} ימים לפני`;
+  return n === 1 ? 'שעה לפני' : n === 2 ? 'שעתיים לפני' : `${n} שעות לפני`;
+}
+
 /** Whether a student's fixed weekly slot produces a lesson on `iso`. */
 export function slotActive(student, slot, iso) {
   if (slot.from && iso < slot.from) return false;

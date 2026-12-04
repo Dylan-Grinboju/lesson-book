@@ -2,7 +2,7 @@ import { firebaseConfig } from './firebase-config.js';
 import { localBackend, cloudBackend, COLLECTIONS } from './store.js';
 import {
   DAYS, DAYS_SHORT, toISO, addDays, weekday, weekStart, monthOf, addMonths, shortDate, monthLabel,
-  defaultBillMonth, money, monthExtras, weekEntries, weekTotals, monthSummary, yearByMonth, billId, slotsSummary, isMoved,
+  defaultBillMonth, money, monthExtras, noticeLabel, weekEntries, weekTotals, monthSummary, yearByMonth, billId, slotsSummary, isMoved,
 } from './logic.js';
 
 const root = document.getElementById('app');
@@ -87,19 +87,23 @@ function markHeld(e, pay) {
   if (l.status !== 'held') l.price = Number(e.student.price) || 0;
   l.status = 'held';
   l.pay = pay;
+  l.notice = null;
   commit([lessonChange(e.lesson, l)], `${e.student.name}: ${payLabel(pay)}`);
 }
 
-function markAbsent(e) {
+// notice: { amount, unit: 'hours' | 'days' } (amount 0 = no notice), or null when not recorded
+function markAbsent(e, notice = null) {
   const l = entryLesson(e);
   l.status = 'absent';
   l.pay = null;
-  commit([lessonChange(e.lesson, l)], `${e.student.name}: השיעור לא התקיים`);
+  l.notice = notice;
+  const when = notice ? ` · ${notice.amount ? `בוטל ${noticeLabel(notice)}` : noticeLabel(notice)}` : '';
+  commit([lessonChange(e.lesson, l)], `${e.student.name}: השיעור לא התקיים${when}`);
 }
 
 function clearMark(e) {
   if (!e.lesson) return;
-  const l = { ...e.lesson, status: 'scheduled', pay: null };
+  const l = { ...e.lesson, status: 'scheduled', pay: null, notice: null };
   const back = l.slotDate && !isMoved(l);
   commit([lessonChange(e.lesson, back ? null : l)], 'הסימון בוטל');
 }
@@ -352,8 +356,10 @@ function renderEntry(e) {
     </button>`;
   }
   if (l && l.status === 'absent') {
+    const notice = l.notice ? (Number(l.notice.amount) ? `בוטל ${noticeLabel(l.notice)}` : noticeLabel(l.notice)) : '';
+    const absentNote = notice ? note.replace(m(l.price ?? s.price), esc(notice)) : note;
     return `<button class="entry done" data-act="entry-menu" data-key="${esc(key)}">
-      <div class="line">${timeCell}<span class="who"><b>${esc(s.name)}</b><small>${note}</small></span>
+      <div class="line">${timeCell}<span class="who"><b>${esc(s.name)}</b><small>${absentNote}</small></span>
       <span class="chip absent">✗ לא התקיים</span></div>
     </button>`;
   }
@@ -557,7 +563,8 @@ function renderSheet() {
     const btns = [];
     if (!l || l.status !== 'held' || l.pay !== 'cash') btns.push(`<button class="paybtn cash" data-act="sheet-mark" data-pay="cash">התקיים · מזומן</button>`);
     if (!l || l.status !== 'held' || l.pay !== 'month') btns.push(`<button class="paybtn month" data-act="sheet-mark" data-pay="month">התקיים · סוף חודש</button>`);
-    if (!l || l.status !== 'absent') btns.push(`<button class="secondary" data-act="sheet-absent">לא התקיים</button>`);
+    if (!l || l.status !== 'absent') btns.push(`<button class="secondary" data-act="sheet-absent">לא התקיים (ביטול)</button>`);
+    else btns.push(`<button class="secondary" data-act="sheet-absent">${l.notice ? 'שינוי זמן הביטול' : 'כמה זמן מראש ביטל/ה?'}</button>`);
     btns.push(`<button class="secondary" data-act="sheet-move">${l && isMoved(l) ? 'העברה למועד אחר' : 'הועבר ליום אחר'}</button>`);
     if (l && l.slotDate && isMoved(l)) btns.push(`<button class="secondary" data-act="sheet-move-back">החזרה למועד הקבוע (${dayLabel(l.slotDate)} ${num(l.slotTime)})</button>`);
     if (l && (l.status === 'held' || l.status === 'absent')) btns.push(`<button class="secondary" data-act="sheet-clear">ביטול הסימון</button>`);
@@ -579,6 +586,18 @@ function renderSheet() {
         <label class="field"><span>שעה</span><input type="time" data-sheet="time" value="${sh.time}" step="300"></label>
       </div>
       <button class="primary wide" data-act="move-save">שמירה</button>`;
+  } else if (sh.type === 'absent') {
+    body = `<h3>${esc(sh.target.student.name)}: כמה זמן מראש הודיע/ה על הביטול?</h3>
+      <div class="row2">
+        <label class="field"><span>כמה</span><input type="number" inputmode="numeric" min="1" data-sheet="amount" value="${esc(sh.amount)}"></label>
+        <div class="field"><span>יחידה</span><div class="seg">
+          <button data-act="absent-unit" data-unit="hours" class="${sh.unit === 'hours' ? 'sel' : ''}">שעות</button>
+          <button data-act="absent-unit" data-unit="days" class="${sh.unit === 'days' ? 'sel' : ''}">ימים</button>
+        </div></div>
+      </div>
+      <button class="primary wide" data-act="absent-save">שמירה</button>
+      <button class="secondary wide" data-act="absent-none">לא הודיע/ה מראש</button>
+      <button class="link wide" data-act="absent-skip">בלי לציין</button>`;
   } else if (sh.type === 'extra') {
     const students = activeStudents();
     body = `<h3>שיעור נוסף</h3>
@@ -661,8 +680,26 @@ const actions = {
   },
   'sheet-absent': () => {
     const t = S.sheet.target;
+    const n = t.lesson?.notice;
+    S.sheet = { type: 'absent', target: t, amount: n && n.amount ? String(n.amount) : '', unit: n?.unit || 'hours' };
+  },
+  'absent-unit': (el) => (S.sheet.unit = el.dataset.unit),
+  'absent-save': () => {
+    const amount = Number(S.sheet.amount);
+    if (!(amount > 0)) return showToast('צריך למלא כמה שעות או ימים');
+    const { target, unit } = S.sheet;
     S.sheet = null;
-    markAbsent(t);
+    markAbsent(target, { amount, unit });
+  },
+  'absent-none': () => {
+    const t = S.sheet.target;
+    S.sheet = null;
+    markAbsent(t, { amount: 0, unit: 'hours' });
+  },
+  'absent-skip': () => {
+    const t = S.sheet.target;
+    S.sheet = null;
+    markAbsent(t, null);
   },
   'sheet-clear': () => {
     const t = S.sheet.target;
