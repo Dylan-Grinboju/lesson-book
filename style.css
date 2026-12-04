@@ -244,5 +244,6 @@ textarea { resize: vertical; }
 
 /* sign-in */
 .signin { max-width: 420px; margin: 0 auto; padding: 18vh 20px 0; text-align: center; }
+.signin img { border-radius: 22px; }
 .signin h1 { margin: 12px 0 4px; }
 .signin p { color: var(--muted); }
