@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#2563eb"/>
+  <!-- notebook, centered inside the maskable safe zone -->
+  <rect x="146" y="118" width="220" height="276" rx="22" fill="#ffffff"/>
+  <rect x="146" y="118" width="40" height="276" rx="16" fill="#bfdbfe"/>
+  <g stroke="#2563eb" stroke-width="14" stroke-linecap="round">
+    <line x1="222" y1="178" x2="330" y2="178"/>
+    <line x1="222" y1="226" x2="330" y2="226"/>
+  </g>
+  <path d="M220 298 l26 26 l52 -60" fill="none" stroke="#16a34a" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

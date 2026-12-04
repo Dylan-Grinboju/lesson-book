@@ -1,0 +1,209 @@
+// Pure date and money logic. No DOM, no storage, so it can be tested with `node --test`.
+// Dates are local calendar dates stored as 'YYYY-MM-DD' strings; months are 'YYYY-MM'.
+
+export const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+export const DAYS_SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
+export const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+
+const pad = (n) => String(n).padStart(2, '0');
+
+export function toISO(d) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function fromISO(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+export function addDays(iso, n) {
+  const d = fromISO(iso);
+  d.setDate(d.getDate() + n);
+  return toISO(d);
+}
+
+export const weekday = (iso) => fromISO(iso).getDay();
+
+/** The Sunday that starts the (Israeli) week containing `iso`. */
+export const weekStart = (iso) => addDays(iso, -weekday(iso));
+
+export const monthOf = (iso) => iso.slice(0, 7);
+
+export function addMonths(month, n) {
+  let [y, m] = month.split('-').map(Number);
+  const total = y * 12 + (m - 1) + n;
+  y = Math.floor(total / 12);
+  m = (total % 12) + 1;
+  return `${y}-${pad(m)}`;
+}
+
+export function shortDate(iso) {
+  const d = fromISO(iso);
+  return `${d.getDate()}.${d.getMonth() + 1}`;
+}
+
+export function monthLabel(month) {
+  const [y, m] = month.split('-').map(Number);
+  return `${MONTHS[m - 1]} ${y}`;
+}
+
+/** The month-end screen opens on last month during the first days of a month, when she settles it. */
+export function defaultBillMonth(todayIso) {
+  const month = monthOf(todayIso);
+  return Number(todayIso.slice(8, 10)) <= 10 ? addMonths(month, -1) : month;
+}
+
+export function money(n) {
+  const v = Math.round(Number(n) || 0);
+  return `₪${v.toLocaleString('en-US')}`;
+}
+
+/** Whether a student's fixed weekly slot produces a lesson on `iso`. */
+export function slotActive(student, slot, iso) {
+  if (slot.from && iso < slot.from) return false;
+  if (slot.to && iso >= slot.to) return false;
+  if (student.archivedAt && iso >= student.archivedAt) return false;
+  return true;
+}
+
+export const slotKey = (studentId, date, time) => `${studentId}|${date}|${time}`;
+
+export const isMoved = (lesson) =>
+  !!lesson.slotDate && (lesson.slotDate !== lesson.date || lesson.slotTime !== lesson.time);
+
+/**
+ * Everything to show for the week starting on Sunday `start`:
+ * - kind 'slot':      a fixed slot nobody has marked yet (nothing stored)
+ * - kind 'lesson':    a stored lesson shown where it actually happens
+ * - kind 'movedAway': the original place of a lesson that was moved to another day/time
+ */
+export function weekEntries(students, lessons, start) {
+  const end = addDays(start, 7);
+  const byId = new Map(students.map((s) => [s.id, s]));
+  const bySlot = new Map();
+  for (const l of lessons) {
+    if (l.slotDate) bySlot.set(slotKey(l.studentId, l.slotDate, l.slotTime), l);
+  }
+
+  const entries = [];
+  const placed = new Set();
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(start, i);
+    const wd = weekday(date);
+    for (const student of students) {
+      for (const slot of student.slots || []) {
+        if (slot.weekday !== wd || !slotActive(student, slot, date)) continue;
+        const lesson = bySlot.get(slotKey(student.id, date, slot.time));
+        if (!lesson) {
+          entries.push({ kind: 'slot', student, date, time: slot.time, slotDate: date, slotTime: slot.time });
+        } else if (!isMoved(lesson)) {
+          entries.push({ kind: 'lesson', student, lesson, date, time: lesson.time });
+          placed.add(lesson.id);
+        } else {
+          entries.push({ kind: 'movedAway', student, lesson, date, time: slot.time });
+        }
+      }
+    }
+  }
+
+  for (const lesson of lessons) {
+    if (placed.has(lesson.id) || lesson.date < start || lesson.date >= end) continue;
+    const student = byId.get(lesson.studentId);
+    if (!student) continue;
+    entries.push({ kind: 'lesson', student, lesson, date: lesson.date, time: lesson.time });
+  }
+
+  entries.sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      a.time.localeCompare(b.time) ||
+      a.student.name.localeCompare(b.student.name, 'he'),
+  );
+  return entries;
+}
+
+export function weekTotals(entries) {
+  let count = 0;
+  let total = 0;
+  for (const e of entries) {
+    if (e.kind === 'lesson' && e.lesson.status === 'held') {
+      count++;
+      total += Number(e.lesson.price) || 0;
+    }
+  }
+  return { count, total };
+}
+
+export const billId = (month, studentId) => `${month}_${studentId}`;
+
+/**
+ * Per-student totals for one month, plus the month-end payment state.
+ * Cash lessons count as paid on the spot. A receipt only counts once the month is paid.
+ */
+export function monthSummary(students, lessons, bills, month) {
+  const byId = new Map(students.map((s) => [s.id, s]));
+  const billMap = new Map(bills.map((b) => [b.id, b]));
+  const rows = new Map();
+
+  for (const l of lessons) {
+    if (l.status !== 'held' || monthOf(l.date) !== month) continue;
+    const student = byId.get(l.studentId);
+    if (!student) continue;
+    let r = rows.get(student.id);
+    if (!r) {
+      r = { student, lessons: [], count: 0, cash: 0, monthly: 0, total: 0 };
+      rows.set(student.id, r);
+    }
+    const amount = Number(l.price) || 0;
+    r.lessons.push(l);
+    r.count++;
+    r.total += amount;
+    if (l.pay === 'cash') r.cash += amount;
+    else r.monthly += amount;
+  }
+
+  const list = [...rows.values()]
+    .map((r) => {
+      const bill = billMap.get(billId(month, r.student.id)) || null;
+      const paid = r.monthly === 0 || !!bill?.paid;
+      const receipt = paid && !!bill?.receipt;
+      const paidChanged =
+        r.monthly > 0 && !!bill?.paid && bill.paidAmount != null && bill.paidAmount !== r.monthly;
+      r.lessons.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+      return { ...r, bill, paid, receipt, paidChanged };
+    })
+    .sort((a, b) => a.student.name.localeCompare(b.student.name, 'he'));
+
+  const totals = { count: 0, total: 0, cash: 0, monthly: 0, open: 0, missingReceipts: 0 };
+  for (const r of list) {
+    totals.count += r.count;
+    totals.total += r.total;
+    totals.cash += r.cash;
+    totals.monthly += r.monthly;
+    if (!r.paid) totals.open += r.monthly;
+    else if (r.paidChanged) totals.open += Math.max(0, r.monthly - r.bill.paidAmount);
+    if (!r.receipt) totals.missingReceipts++;
+  }
+  return { rows: list, totals };
+}
+
+/** Held-lesson income for each month of `year` (index 0 = January). */
+export function yearByMonth(lessons, year) {
+  const months = Array(12).fill(0);
+  const prefix = `${year}-`;
+  for (const l of lessons) {
+    if (l.status === 'held' && l.date.startsWith(prefix)) {
+      months[Number(l.date.slice(5, 7)) - 1] += Number(l.price) || 0;
+    }
+  }
+  return months;
+}
+
+/** "א׳ 16:00 · ד׳ 17:30" for the slots active on `iso`. */
+export function slotsSummary(student, iso) {
+  return (student.slots || [])
+    .filter((s) => !s.to || s.to > iso)
+    .sort((a, b) => a.weekday - b.weekday || a.time.localeCompare(b.time))
+    .map((s) => `${DAYS_SHORT[s.weekday]} ${s.time}`)
+    .join(' · ');
+}

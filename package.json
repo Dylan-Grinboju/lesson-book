@@ -1,0 +1,8 @@
+{
+  "name": "lesson-book",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Hebrew private-lessons notebook: attendance, cash and month-end payments, receipts and income.",
+  "scripts": { "test": "node --test" }
+}
