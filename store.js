@@ -6,7 +6,7 @@
 // The cloud backend keeps an offline copy on the phone (Firestore persistent cache), so writes
 // work without internet and are uploaded when the connection returns.
 
-export const COLLECTIONS = ['students', 'lessons', 'bills'];
+export const COLLECTIONS = ['students', 'lessons', 'bills', 'extraIncome'];
 const FIREBASE_VERSION = '13.4.0';
 
 // Firestore rejects `undefined` fields; JSON round-trip drops them.
@@ -14,12 +14,13 @@ const clean = (doc) => JSON.parse(JSON.stringify(doc));
 
 export function localBackend(key = 'lesson-book-v1') {
   const subs = new Set();
+  const empty = () => Object.fromEntries(COLLECTIONS.map((c) => [c, {}]));
   const load = () => {
     try {
       const raw = JSON.parse(localStorage.getItem(key));
-      if (raw) return { students: {}, lessons: {}, bills: {}, ...raw };
+      if (raw) return { ...empty(), ...raw };
     } catch { /* corrupted: start empty */ }
-    return { students: {}, lessons: {}, bills: {} };
+    return empty();
   };
   let db = load();
   const snapshot = () => Object.fromEntries(COLLECTIONS.map((c) => [c, Object.values(db[c])]));

@@ -2,7 +2,7 @@ import { firebaseConfig } from './firebase-config.js';
 import { localBackend, cloudBackend, COLLECTIONS } from './store.js';
 import {
   DAYS, DAYS_SHORT, toISO, addDays, weekday, weekStart, monthOf, addMonths, shortDate, monthLabel,
-  defaultBillMonth, money, weekEntries, weekTotals, monthSummary, yearByMonth, billId, slotsSummary, isMoved,
+  defaultBillMonth, money, monthExtras, weekEntries, weekTotals, monthSummary, yearByMonth, billId, slotsSummary, isMoved,
 } from './logic.js';
 
 const root = document.getElementById('app');
@@ -13,7 +13,8 @@ const S = {
   backend: null,
   user: undefined, // undefined = still checking, null = signed out
   status: { state: 'pending' },
-  data: { students: [], lessons: [], bills: [] },
+  data: { students: [], lessons: [], bills: [], extraIncome: [] },
+  extraDraft: { note: '', amount: '' },
   loaded: false,
   view: 'week',
   week: weekStart(today()),
@@ -154,6 +155,28 @@ function confirmPaidAmount(studentId) {
   commit([{ col: 'bills', id: row.bill.id, before: row.bill, after: { ...row.bill, paidAmount: row.monthly } }]);
 }
 
+// ---------- extra income ----------
+
+function addExtraIncome() {
+  const amount = Number(S.extraDraft.amount);
+  if (!S.extraDraft.amount || !(amount > 0)) return showToast('צריך למלא סכום');
+  const doc = {
+    id: newId(),
+    month: S.incomeMonth,
+    amount,
+    note: S.extraDraft.note.trim(),
+    createdAt: new Date().toISOString(),
+  };
+  S.extraDraft = { note: '', amount: '' };
+  commit([{ col: 'extraIncome', id: doc.id, before: null, after: doc }], `נוספה הכנסה של ${money(amount)}`);
+}
+
+function deleteExtraIncome(id) {
+  const before = S.data.extraIncome.find((e) => e.id === id);
+  if (!before) return;
+  commit([{ col: 'extraIncome', id, before, after: null }], 'ההכנסה נמחקה');
+}
+
 // ---------- students ----------
 
 function openStudent(id) {
@@ -240,7 +263,7 @@ async function importBackup(file) {
     if (data.app !== 'lesson-book') throw new Error('not a backup');
     const items = COLLECTIONS.flatMap((c) => (data[c] || []).map((doc) => [c, doc]));
     const counts = COLLECTIONS.map((c) => (data[c] || []).length);
-    if (!confirm(`לשחזר ${counts[0]} תלמידים ו־${counts[1]} שיעורים? רשומות קיימות עם אותו מזהה יוחלפו.`)) return;
+    if (!confirm(`לשחזר ${counts[0]} תלמידים, ${counts[1]} שיעורים ו־${counts[3]} הכנסות נוספות? רשומות קיימות עם אותו מזהה יוחלפו.`)) return;
     S.backend.putMany(items);
     showToast('הגיבוי שוחזר');
   } catch {
@@ -394,20 +417,31 @@ function renderIncome() {
   const month = S.incomeMonth;
   const year = Number(month.slice(0, 4));
   const { rows, totals } = monthSummary(S.data.students, S.data.lessons, S.data.bills, month);
-  const months = yearByMonth(S.data.lessons, year);
+  const extras = monthExtras(S.data.extraIncome, month);
+  const months = yearByMonth(S.data.lessons, year, S.data.extraIncome);
   const yearTotal = months.reduce((a, b) => a + b, 0);
   const max = Math.max(...months, 1);
   const cur = Number(month.slice(5, 7)) - 1;
 
   let html = header(monthLabel(month), 'income-prev', 'income-next');
   html += `<div class="cards">
-    <div class="card"><small>סה״כ החודש</small><b>${m(totals.total)}</b></div>
+    <div class="card"><small>סה״כ החודש</small><b>${m(totals.total + extras.total)}</b>${extras.total ? `<small>שיעורים ${m(totals.total)}</small><small>נוספות ${m(extras.total)}</small>` : ''}</div>
     <div class="card"><small>שיעורים</small><b>${num(totals.count)}</b></div>
   </div>
   <div class="cards">
     <div class="card"><small>מזומן</small><b>${m(totals.cash)}</b></div>
     <div class="card"><small>סוף חודש</small><b>${m(totals.monthly)}</b>${totals.open ? `<small class="warntext">מתוכם ${m(totals.open)} עוד לא שולם</small>` : ''}</div>
   </div>
+  <section class="extras">
+    <h2>הכנסות נוספות</h2>
+    ${extras.list.map((e) => `<div class="extra-row"><span>${esc(e.note || 'הכנסה נוספת')}</span>${m(e.amount)}
+      <button class="icon" data-act="income-del" data-id="${esc(e.id)}" aria-label="מחיקה">✕</button></div>`).join('')}
+    <div class="extra-add">
+      <input data-extra="note" placeholder="תיאור (לא חובה)" value="${esc(S.extraDraft.note)}" autocomplete="off">
+      <input data-extra="amount" type="number" inputmode="numeric" min="0" placeholder="סכום ₪" value="${esc(S.extraDraft.amount)}">
+      <button data-act="income-add">הוספה</button>
+    </div>
+  </section>
   <h2 class="day">${year} לפי חודש · סה״כ ${m(yearTotal)}</h2>
   <div class="bars" dir="ltr">${months
     .map((v, i) => `<button class="bar-col${i === cur ? ' cur' : ''}" data-act="income-month" data-month="${year}-${String(i + 1).padStart(2, '0')}" aria-label="${monthLabel(`${year}-${String(i + 1).padStart(2, '0')}`)}: ${money(v)}">
@@ -589,7 +623,11 @@ function render() {
 
 // Data can change under an open form (sync); don't redraw it while she is typing.
 function renderIfIdle() {
-  const typing = S.view === 'student' || (S.sheet && S.sheet.type !== 'entry');
+  const focused = document.activeElement;
+  const typing =
+    S.view === 'student' ||
+    (S.sheet && S.sheet.type !== 'entry') ||
+    (root.contains(focused) && focused.matches('input, textarea, select'));
   if (!typing) render();
 }
 
@@ -610,6 +648,8 @@ const actions = {
   'income-prev': () => (S.incomeMonth = addMonths(S.incomeMonth, -1)),
   'income-next': () => (S.incomeMonth = addMonths(S.incomeMonth, 1)),
   'income-month': (el) => (S.incomeMonth = el.dataset.month),
+  'income-add': addExtraIncome,
+  'income-del': (el) => deleteExtraIncome(el.dataset.id),
 
   mark: (el) => markHeld(S.entries.get(el.dataset.key), el.dataset.pay),
   'entry-menu': (el) => (S.sheet = { type: 'entry', entry: S.entries.get(el.dataset.key) }),
@@ -734,6 +774,7 @@ root.addEventListener('input', (ev) => {
     if (path.length === 2) Object.assign(S.draft[path[0]], { [path[1]]: value, touched: true });
     else S.draft[path[0]] = value;
   }
+  if (el.dataset.extra) S.extraDraft[el.dataset.extra] = el.value;
   if (el.dataset.sheet && S.sheet) {
     S.sheet[el.dataset.sheet] = el.value;
     if (el.dataset.sheet === 'date' && S.sheet.type === 'move') render(); // keep the day chips in step

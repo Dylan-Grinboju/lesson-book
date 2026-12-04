@@ -187,14 +187,25 @@ export function monthSummary(students, lessons, bills, month) {
   return { rows: list, totals };
 }
 
-/** Held-lesson income for each month of `year` (index 0 = January). */
-export function yearByMonth(lessons, year) {
+/** Extra (non-lesson) income entries of one month, oldest first, and their sum. */
+export function monthExtras(extras, month) {
+  const list = extras
+    .filter((e) => e.month === month)
+    .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+  return { list, total: list.reduce((sum, e) => sum + (Number(e.amount) || 0), 0) };
+}
+
+/** Income for each month of `year` (index 0 = January): held lessons plus extra income. */
+export function yearByMonth(lessons, year, extras = []) {
   const months = Array(12).fill(0);
   const prefix = `${year}-`;
   for (const l of lessons) {
     if (l.status === 'held' && l.date.startsWith(prefix)) {
       months[Number(l.date.slice(5, 7)) - 1] += Number(l.price) || 0;
     }
+  }
+  for (const e of extras) {
+    if (e.month?.startsWith(prefix)) months[Number(e.month.slice(5, 7)) - 1] += Number(e.amount) || 0;
   }
   return months;
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDays, addMonths, weekStart, weekday, defaultBillMonth, money,
+  addDays, addMonths, weekStart, weekday, defaultBillMonth, money, monthExtras,
   weekEntries, weekTotals, monthSummary, yearByMonth, billId, slotsSummary,
 } from './logic.js';
 
@@ -114,6 +114,15 @@ test('year totals and slot summary', () => {
   assert.equal(y[0], 200);
   assert.equal(y[2], 0);
   assert.equal(y.reduce((a, b) => a + b), 200);
+  const extras = [
+    { id: 'e2', month: '2026-01', amount: 50, createdAt: '2026-01-20T10:00:00Z' },
+    { id: 'e1', month: '2026-01', amount: '30', createdAt: '2026-01-02T10:00:00Z' },
+    { id: 'e3', month: '2025-01', amount: 999 },
+  ];
+  assert.equal(yearByMonth(lessons, 2026, extras)[0], 280);
+  const jan = monthExtras(extras, '2026-01');
+  assert.deepEqual(jan.list.map((e) => e.id), ['e1', 'e2']);
+  assert.equal(jan.total, 80);
   const s = { slots: [{ weekday: 3, time: '17:30' }, { weekday: 0, time: '16:00' }, { weekday: 1, time: '09:00', to: '2026-01-01' }] };
   assert.equal(slotsSummary(s, '2026-12-04'), 'א׳ 16:00 · ד׳ 17:30');
 });
