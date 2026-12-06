@@ -67,6 +67,20 @@ export function noticeLabel(notice) {
   return n === 1 ? 'שעה לפני' : n === 2 ? 'שעתיים לפני' : `${n} שעות לפני`;
 }
 
+export function isLateCancellation(notice) {
+  if (!notice || !Number.isFinite(notice.amount) || notice.amount < 0) return false;
+  const hours = notice.unit === 'days' ? notice.amount * 24 : notice.amount;
+  return hours <= 1;
+}
+
+// Older cancellations have no payment recorded and retain their original billing treatment.
+export const isBillable = (lesson) =>
+  lesson.status === 'held' || (lesson.status === 'absent' && lesson.pay === 'month');
+
+export function moveLabel(fromDate, fromTime, toDate, toTime) {
+  return toDate < fromDate || (toDate === fromDate && toTime < fromTime) ? 'הוקדם' : 'נדחה';
+}
+
 /** Whether a student's fixed weekly slot produces a lesson on `iso`. */
 export function slotActive(student, slot, iso) {
   if (slot.from && iso < slot.from) return false;
@@ -135,8 +149,8 @@ export function weekTotals(entries) {
   let count = 0;
   let total = 0;
   for (const e of entries) {
-    if (e.kind === 'lesson' && e.lesson.status === 'held') {
-      count++;
+    if (e.kind === 'lesson' && isBillable(e.lesson)) {
+      if (e.lesson.status === 'held') count++;
       total += Number(e.lesson.price) || 0;
     }
   }
@@ -155,7 +169,7 @@ export function monthSummary(students, lessons, bills, month) {
   const rows = new Map();
 
   for (const l of lessons) {
-    if (l.status !== 'held' || monthOf(l.date) !== month) continue;
+    if (!isBillable(l) || monthOf(l.date) !== month) continue;
     const student = byId.get(l.studentId);
     if (!student) continue;
     let r = rows.get(student.id);
@@ -165,7 +179,7 @@ export function monthSummary(students, lessons, bills, month) {
     }
     const amount = Number(l.price) || 0;
     r.lessons.push(l);
-    r.count++;
+    if (l.status === 'held') r.count++;
     r.total += amount;
     if (l.pay === 'cash') r.cash += amount;
     else r.monthly += amount;
@@ -204,12 +218,12 @@ export function monthExtras(extras, month) {
   return { list, total: list.reduce((sum, e) => sum + (Number(e.amount) || 0), 0) };
 }
 
-/** Income for each month of `year` (index 0 = January): held lessons plus extra income. */
+/** Income for each month of `year` (index 0 = January): billable lessons plus extra income. */
 export function yearByMonth(lessons, year, extras = []) {
   const months = Array(12).fill(0);
   const prefix = `${year}-`;
   for (const l of lessons) {
-    if (l.status === 'held' && l.date.startsWith(prefix)) {
+    if (isBillable(l) && l.date.startsWith(prefix)) {
       months[Number(l.date.slice(5, 7)) - 1] += Number(l.price) || 0;
     }
   }

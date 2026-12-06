@@ -133,8 +133,8 @@ h1, .first-lesson h2 { font-weight: 600; }
 .who small { color: var(--muted); font-size: 14px; }
 .tag { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
 .more {
-  width: 44px; height: 40px; border: 1px solid var(--border); background: none;
-  border-radius: 10px; font-size: 20px; color: var(--muted);
+  min-height: 44px; padding: 0 12px; border: 1px solid var(--border); background: none;
+  border-radius: 10px; font-size: 15px; color: var(--primary);
 }
 .chip { border-radius: 999px; padding: 5px 12px; font-size: 15px; white-space: nowrap; background: var(--bg); color: var(--muted); }
 .chip.cash { background: var(--cash-bg); color: var(--cash); }

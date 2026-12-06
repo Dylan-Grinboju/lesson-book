@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addDays, addMonths, weekStart, weekday, defaultBillMonth, money, monthExtras, noticeLabel,
-  weekEntries, weekTotals, monthSummary, yearByMonth, billId, slotsSummary,
+  weekEntries, weekTotals, monthSummary, yearByMonth, billId, slotsSummary, isLateCancellation, moveLabel,
 } from './logic.js';
 
 const noa = { id: 'noa', name: 'נועה', price: 150, defaultPay: 'cash', slots: [{ id: 'a', weekday: 0, time: '16:00', from: '2026-11-01' }] };
@@ -36,6 +36,37 @@ test('unmarked slots come from the weekly schedule', () => {
     ['slot', 'noa', '2026-11-29', '16:00'],
     ['slot', 'itay', '2026-12-02', '17:00'],
   ]);
+});
+
+test('one hour of notice or less incurs a cancellation fee, including no notice', () => {
+  for (const amount of [0, 0.5, 1]) {
+    assert.equal(isLateCancellation({ amount, unit: 'hours' }), true);
+  }
+  assert.equal(isLateCancellation({ amount: 1.01, unit: 'hours' }), false);
+  assert.equal(isLateCancellation({ amount: 1, unit: 'days' }), false);
+  assert.equal(isLateCancellation(null), false);
+});
+
+test('fees are due at month end and count once as income without adding attendance', () => {
+  const fee = {
+    id: 'fee', studentId: noa.id, slotDate: WEEK, slotTime: '16:00', date: '2026-12-01', time: '14:00',
+    status: 'absent', price: 135, pay: 'month', notice: { amount: 1, unit: 'hours' },
+  };
+  const legacy = { ...fee, id: 'old', slotDate: null, pay: null };
+  const lessons = [fee, legacy];
+  assert.deepEqual(weekTotals(weekEntries([noa], lessons, WEEK)), { count: 0, total: 135 });
+  const { rows, totals } = monthSummary([noa], lessons, [], '2026-12');
+  assert.deepEqual(rows[0].lessons, [fee]);
+  assert.deepEqual(totals, { count: 0, total: 135, monthly: 135, cash: 0, open: 135, missingReceipts: 1 });
+  assert.equal(monthSummary([noa], lessons, [], '2026-11').rows.length, 0);
+  assert.equal(yearByMonth(lessons, 2026)[11], 135);
+});
+
+test('rescheduling distinguishes earlier and later times on the same or different days', () => {
+  assert.equal(moveLabel(WEEK, '16:00', WEEK, '15:00'), 'הוקדם');
+  assert.equal(moveLabel(WEEK, '16:00', WEEK, '17:00'), 'נדחה');
+  assert.equal(moveLabel(WEEK, '16:00', '2026-11-28', '18:00'), 'הוקדם');
+  assert.equal(moveLabel(WEEK, '16:00', '2026-12-01', '08:00'), 'נדחה');
 });
 
 test('slots respect from, to and archive dates', () => {
