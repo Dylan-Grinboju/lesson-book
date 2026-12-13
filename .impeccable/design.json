@@ -1,0 +1,383 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-13T16:32:16.531Z",
+  "title": "Design System: Lesson Book",
+  "extensions": {
+    "colorMeta": {
+      "bg": {
+        "role": "neutral",
+        "displayName": "Canvas",
+        "canonical": "#f5f7fd",
+        "tonalRamp": ["#0b0b0c","#232426","#414246","#616368","#84868b","#a9abae","#d0d1d3","#eeeeef"]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#fff",
+        "tonalRamp": ["#0b0b0b","#242424","#424242","#636363","#868686","#ababab","#d1d1d1","#eeeeee"]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Body text",
+        "canonical": "#17243e",
+        "tonalRamp": ["#080b11","#1e2430","#384257","#556380","#7686a6","#9fabc3","#cad1de","#eceef3"]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Secondary text",
+        "canonical": "#596781",
+        "tonalRamp": ["#090b10","#1f242e","#394354","#57647c","#7887a2","#a0abbf","#cbd1dd","#eceef2"]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Divider",
+        "canonical": "#dfe5f0",
+        "tonalRamp": ["#0a0b0d","#222428","#3f4249","#5f636c","#818690","#a7abb2","#cfd1d5","#eeeef0"]
+      },
+      "primary": {
+        "role": "primary",
+        "displayName": "Links and focus",
+        "canonical": "#2e59e8",
+        "tonalRamp": ["#030823","#0d1e53","#193597","#2b53d6","#4678ff","#7ca6ff","#b7d0ff","#e5efff"]
+      },
+      "action": {
+        "role": "primary",
+        "displayName": "Tempo blue",
+        "canonical": "#2e59e8",
+        "tonalRamp": ["#030823","#0d1e53","#193597","#2b53d6","#4678ff","#7ca6ff","#b7d0ff","#e5efff"]
+      },
+      "tint": {
+        "role": "primary",
+        "displayName": "Today",
+        "canonical": "#e2eaff",
+        "tonalRamp": ["#0a0b0e","#21242b","#3d424e","#5d6374","#7f8699","#a5abb8","#ced1d9","#edeef1"]
+      },
+      "subtle": {
+        "role": "neutral",
+        "displayName": "Quiet control",
+        "canonical": "#f2f5fc",
+        "tonalRamp": ["#0b0b0c","#232426","#414246","#616369","#83868c","#a9abaf","#d0d1d3","#eeeeef"]
+      },
+      "cash": {
+        "role": "secondary",
+        "displayName": "Cash and attendance",
+        "canonical": "#0a7257",
+        "tonalRamp": ["#020e09","#092b20","#0c4e3b","#1e735a","#41997c","#80b9a3","#bbd9cd","#e7f1ed"]
+      },
+      "cash-bg": {
+        "role": "secondary",
+        "displayName": "Cash surface",
+        "canonical": "#e5f6f0",
+        "tonalRamp": ["#090c0b","#202524","#3b4542","#596762","#7b8a85","#a3aeaa","#ccd3d0","#edefee"]
+      },
+      "month": {
+        "role": "secondary",
+        "displayName": "Month-end payment",
+        "canonical": "#49347f",
+        "tonalRamp": ["#0c0817","#251e3c","#45386d","#66559d","#8977c8","#aca1dc","#d1cced","#eeedf8"]
+      },
+      "month-bg": {
+        "role": "secondary",
+        "displayName": "Lavender",
+        "canonical": "#ebe5ff",
+        "tonalRamp": ["#0b0a0f","#25232b","#43404f","#656074","#88829a","#aca8b9","#d1cfd9","#efeef1"]
+      },
+      "aqua": {
+        "role": "secondary",
+        "displayName": "Aqua text",
+        "canonical": "#175e58",
+        "tonalRamp": ["#030e0c","#112926","#1d4b47","#336f69","#52948d","#89b5b0","#bfd7d4","#e8f0ef"]
+      },
+      "aqua-bg": {
+        "role": "secondary",
+        "displayName": "Aqua",
+        "canonical": "#d8f3ec",
+        "tonalRamp": ["#080c0b","#1d2624","#364642","#536963","#748c86","#9eafab","#cad3d1","#ecefee"]
+      },
+      "bad": {
+        "role": "tertiary",
+        "displayName": "Cancellation and error",
+        "canonical": "#a32f47",
+        "tonalRamp": ["#190407","#3f131b","#722231","#a3394c","#d0596c","#e58e98","#f4c2c6","#fbe9eb"]
+      },
+      "bad-bg": {
+        "role": "tertiary",
+        "displayName": "Rose",
+        "canonical": "#ffe9ed",
+        "tonalRamp": ["#0e0a0b","#292223","#4b3f41","#6f5e61","#948084","#b5a7a9","#d7cfd0","#f0eeee"]
+      },
+      "warn": {
+        "role": "tertiary",
+        "displayName": "Warning",
+        "canonical": "#91460c",
+        "tonalRamp": ["#150702","#381b09","#66320d","#944e1f","#be6f3d","#d69c7a","#eac9b7","#f8ece5"]
+      },
+      "warn-bg": {
+        "role": "tertiary",
+        "displayName": "Amber",
+        "canonical": "#ffefde",
+        "tonalRamp": ["#0d0b08","#28231d","#4a4136","#6d6153","#928374","#b3a99e","#d6d0ca","#f0eeec"]
+      },
+      "on-action": {
+        "role": "neutral",
+        "displayName": "Text on blue",
+        "canonical": "#fff",
+        "tonalRamp": ["#0b0b0b","#242424","#424242","#636363","#868686","#ababab","#d1d1d1","#eeeeee"]
+      },
+      "bg-dark": {
+        "role": "neutral",
+        "displayName": "Canvas (dark)",
+        "canonical": "#10182a",
+        "tonalRamp": ["#090b0f","#20242c","#3b4252","#596378","#7b869e","#a3abbc","#ccd1db","#edeef2"]
+      },
+      "card-dark": {
+        "role": "neutral",
+        "displayName": "Surface (dark)",
+        "canonical": "#192338",
+        "tonalRamp": ["#090b10","#1f242d","#3a4253","#58637a","#7986a0","#a1abbe","#ccd1dc","#eceef2"]
+      },
+      "text-dark": {
+        "role": "neutral",
+        "displayName": "Body text (dark)",
+        "canonical": "#f2f6ff",
+        "tonalRamp": ["#0a0b0d","#232427","#404248","#60636a","#83868e","#a8abb1","#cfd1d4","#eeeeef"]
+      },
+      "primary-dark": {
+        "role": "primary",
+        "displayName": "Links and focus (dark)",
+        "canonical": "#a7bdff",
+        "tonalRamp": ["#070a16","#1c2339","#334069","#4f6097","#6f83c1","#9aa9d7","#c7d0ea","#ebeef7"]
+      },
+      "month-bg-dark": {
+        "role": "secondary",
+        "displayName": "Lavender (dark)",
+        "canonical": "#362d55",
+        "tonalRamp": ["#0b0a12","#242132","#433d5c","#645c85","#877fad","#aba6c8","#d1cee1","#eeedf4"]
+      },
+      "aqua-bg-dark": {
+        "role": "secondary",
+        "displayName": "Aqua (dark)",
+        "canonical": "#163f43",
+        "tonalRamp": ["#060d0d","#182729","#2c484b","#466b6e","#658f93","#94b1b4","#c5d5d6","#eaf0f0"]
+      }
+    },
+    "typographyMeta": {
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default Hebrew and Latin text."
+      },
+      "page": {
+        "displayName": "Page",
+        "purpose": "Main page heading."
+      },
+      "day": {
+        "displayName": "Day",
+        "purpose": "Selected day on phones."
+      },
+      "lesson": {
+        "displayName": "Lesson",
+        "purpose": "Pending student name."
+      },
+      "recorded": {
+        "displayName": "Recorded",
+        "purpose": "Name in a completed or cancelled row."
+      },
+      "time": {
+        "displayName": "Time",
+        "purpose": "Right-hand start time."
+      },
+      "chip": {
+        "displayName": "Chip",
+        "purpose": "Payment or cancellation label."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow",
+        "value": "0 2px 5px #26376807",
+        "purpose": "Recorded lessons, student rows and forms."
+      },
+      {
+        "name": "date",
+        "value": "0 4px 10px #293ff52d",
+        "purpose": "Selected day."
+      },
+      {
+        "name": "next",
+        "value": "0 5px 11px #3155d022",
+        "purpose": "First pending lesson."
+      },
+      {
+        "name": "sheet",
+        "value": "0 -6px 32px #1112220f",
+        "purpose": "Editor over the dim backdrop."
+      }
+    ],
+    "motion": [
+      {
+        "name": "press",
+        "value": "120ms",
+        "purpose": "Scale an enabled button to 0.966."
+      },
+      {
+        "name": "enter",
+        "value": "680ms",
+        "purpose": "Move the first ten rows up 12px as they fade in."
+      },
+      {
+        "name": "ease-enter",
+        "value": "cubic-bezier(.16,.84,.23,1)",
+        "purpose": "Ease rows, sheets and notifications into position."
+      },
+      {
+        "name": "stagger",
+        "value": "62ms",
+        "purpose": "Delay each row, capped at 310ms."
+      },
+      {
+        "name": "collapse",
+        "value": "270ms",
+        "purpose": "Adjust lesson height on attendance or undo."
+      },
+      {
+        "name": "marker",
+        "value": "300ms",
+        "purpose": "Draw the updated marker."
+      },
+      {
+        "name": "toast",
+        "value": "240ms",
+        "purpose": "Bring in the undo notification."
+      },
+      {
+        "name": "sheet",
+        "value": "320ms",
+        "purpose": "Reveal the editor."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "max-compact",
+        "value": "365px"
+      },
+      {
+        "name": "max-extra-income",
+        "value": "420px"
+      },
+      {
+        "name": "wide-phone",
+        "value": "500px"
+      },
+      {
+        "name": "centered-dialog",
+        "value": "740px"
+      },
+      {
+        "name": "desktop",
+        "value": "900px"
+      },
+      {
+        "name": "inline-attendance",
+        "value": "1040px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Save an edit.",
+      "html": "<button class=\"ds-btn\" lang=\"he\" dir=\"rtl\">שמירה</button>",
+      "css": ".ds-btn{box-sizing:border-box;cursor:pointer;border:0;transition:transform 120ms,background-color 150ms,color 150ms}.ds-btn:focus-visible{outline:3px solid var(--primary,#2e59e8);outline-offset:2px}@media(hover:hover){.ds-btn:not(:disabled):hover{filter:brightness(.93)}}.ds-btn:not(:disabled):active{transform:scale(.966)}@media(prefers-reduced-motion:reduce){.ds-btn{transition:none}.ds-btn:not(:disabled):active{transform:none;opacity:.76}}.ds-btn{font:600 16px/1.35 Rubik,Arial,sans-serif;min-height:48px;border-radius:12px;padding:8px 14px;background:var(--action,#2e59e8);color:#fff}.ds-btn:disabled{opacity:.5;cursor:default}"
+    },
+    {
+      "name": "Secondary action",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Open a rescheduling sheet.",
+      "html": "<button class=\"ds-btn\" lang=\"he\" dir=\"rtl\">שינוי מועד השיעור</button>",
+      "css": ".ds-btn{box-sizing:border-box;cursor:pointer;border:0;transition:transform 120ms,background-color 150ms,color 150ms}.ds-btn:focus-visible{outline:3px solid var(--primary,#2e59e8);outline-offset:2px}@media(hover:hover){.ds-btn:not(:disabled):hover{filter:brightness(.93)}}.ds-btn:not(:disabled):active{transform:scale(.966)}@media(prefers-reduced-motion:reduce){.ds-btn{transition:none}.ds-btn:not(:disabled):active{transform:none;opacity:.76}}.ds-btn{font:600 16px/1.35 Rubik,Arial,sans-serif;min-height:48px;border-radius:12px;padding:8px 14px;background:var(--subtle,#f2f5fc);color:var(--text,#17243e)}"
+    },
+    {
+      "name": "Destructive action",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Delete a lesson.",
+      "html": "<button class=\"ds-btn\" lang=\"he\" dir=\"rtl\">מחיקת השיעור</button>",
+      "css": ".ds-btn{box-sizing:border-box;cursor:pointer;border:0;transition:transform 120ms,background-color 150ms,color 150ms}.ds-btn:focus-visible{outline:3px solid var(--primary,#2e59e8);outline-offset:2px}@media(hover:hover){.ds-btn:not(:disabled):hover{filter:brightness(.93)}}.ds-btn:not(:disabled):active{transform:scale(.966)}@media(prefers-reduced-motion:reduce){.ds-btn{transition:none}.ds-btn:not(:disabled):active{transform:none;opacity:.76}}.ds-btn{font:600 16px/1.35 Rubik,Arial,sans-serif;min-height:48px;border-radius:12px;padding:8px 14px;background:var(--bad-bg,#ffe9ed);color:var(--bad,#a32f47)}"
+    },
+    {
+      "name": "Cash payment",
+      "kind": "button",
+      "refersTo": "button-cash",
+      "description": "Confirm attendance paid in cash.",
+      "html": "<button class=\"ds-btn\" lang=\"he\" dir=\"rtl\">הגיע · מזומן</button>",
+      "css": ".ds-btn{box-sizing:border-box;cursor:pointer;border:0;transition:transform 120ms,background-color 150ms,color 150ms}.ds-btn:focus-visible{outline:3px solid var(--primary,#2e59e8);outline-offset:2px}@media(hover:hover){.ds-btn:not(:disabled):hover{filter:brightness(.93)}}.ds-btn:not(:disabled):active{transform:scale(.966)}@media(prefers-reduced-motion:reduce){.ds-btn{transition:none}.ds-btn:not(:disabled):active{transform:none;opacity:.76}}.ds-btn{font:600 16px/1.35 Rubik,Arial,sans-serif;min-height:48px;border-radius:12px;padding:8px 14px;background:var(--cash-bg,#e5f6f0);color:var(--cash,#0a7257)}"
+    },
+    {
+      "name": "Month-end charge",
+      "kind": "button",
+      "refersTo": "button-month",
+      "description": "Mark attendance for monthly billing.",
+      "html": "<button class=\"ds-btn\" lang=\"he\" dir=\"rtl\">הגיע · סוף חודש</button>",
+      "css": ".ds-btn{box-sizing:border-box;cursor:pointer;border:0;transition:transform 120ms,background-color 150ms,color 150ms}.ds-btn:focus-visible{outline:3px solid var(--primary,#2e59e8);outline-offset:2px}@media(hover:hover){.ds-btn:not(:disabled):hover{filter:brightness(.93)}}.ds-btn:not(:disabled):active{transform:scale(.966)}@media(prefers-reduced-motion:reduce){.ds-btn{transition:none}.ds-btn:not(:disabled):active{transform:none;opacity:.76}}.ds-btn{font:600 16px/1.35 Rubik,Arial,sans-serif;min-height:48px;border-radius:12px;padding:8px 14px;background:var(--month-bg,#ebe5ff);color:var(--month,#49347f)}"
+    },
+    {
+      "name": "Student field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Keep the name label visible while editing.",
+      "html": "<label class=\"ds-field\" lang=\"he\" dir=\"rtl\">שם<input value=\"נועה לוי\" autocomplete=\"off\"></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:6px;color:var(--muted,#596781);font:14px/1.35 Rubik,Arial,sans-serif}.ds-field input{box-sizing:border-box;min-width:0;min-height:48px;padding:8px 10px;font:16px/1.35 Rubik,Arial,sans-serif;background:var(--bg,#f5f7fd);color:var(--text,#17243e);border:1px solid var(--border,#dfe5f0);border-radius:11px;caret-color:var(--primary,#2e59e8)}.ds-field input:focus-visible{outline:3px solid var(--primary,#2e59e8);outline-offset:2px}"
+    },
+    {
+      "name": "Selected date",
+      "kind": "nav",
+      "refersTo": "date-selected",
+      "description": "The picked day has white text and dots.",
+      "html": "<button lang=\"he\" dir=\"rtl\" class=\"ds-date\" aria-label=\"יום ראשון 13 בדצמבר, שני שיעורים\" aria-pressed=\"true\">א׳<b>13</b><span aria-hidden=\"true\"><i></i><i></i></span></button>",
+      "css": ".ds-date{box-sizing:border-box;cursor:pointer;border:0;transition:transform 120ms,background-color 150ms,color 150ms}.ds-date:focus-visible{outline:3px solid var(--primary,#2e59e8);outline-offset:2px}@media(hover:hover){.ds-date:not(:disabled):hover{filter:brightness(.93)}}.ds-date:not(:disabled):active{transform:scale(.966)}@media(prefers-reduced-motion:reduce){.ds-date{transition:none}.ds-date:not(:disabled):active{transform:none;opacity:.76}}.ds-date{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:48px;min-height:68px;padding:0;font:14px/1.35 Rubik,Arial,sans-serif;color:#fff;background:var(--action,#2e59e8);border-radius:16px;box-shadow:0 4px 10px #293ff52d}.ds-date b{font-size:20px;font-weight:550;letter-spacing:-.35px}.ds-date span{display:flex;gap:3px;min-height:5px}.ds-date i{width:4px;height:4px;border-radius:50%;background:#fff}"
+    },
+    {
+      "name": "Next lesson",
+      "kind": "card",
+      "refersTo": "lesson-next",
+      "description": "Edit the student’s lesson or mark attendance in one tap.",
+      "html": "<article class=\"ds-next\" lang=\"he\" dir=\"rtl\"><div class=\"ds-name\"><span>נועה לוי<small><bdi dir=\"ltr\">₪150</bdi> · מזומן</small></span></div><div class=\"ds-actions\"><button><svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.1\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m4.5 12.5 5 5 10-11\"/></svg> הגיע</button><button><svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m15.5 5.5 3 3M4 20l4.5-1L20 7.5a2.4 2.4 0 0 0-3.5-3.5L5 15.5 4 20Z\"/></svg> שינוי</button><button><svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.1\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M6 18 18 6\"/></svg> ביטול</button></div></article>",
+      "css": ".ds-next{box-sizing:border-box;max-width:390px;color:#fff;background:var(--action,#2e59e8);padding:10px 13px;border-radius:var(--radius,16px);box-shadow:0 5px 11px #3155d022;font:16px/1.35 Rubik,Arial,sans-serif}.ds-next button{box-sizing:border-box;cursor:pointer;border:0;transition:transform 120ms,background-color 150ms,color 150ms}.ds-next button:focus-visible{outline:3px solid #fff;outline-offset:2px}@media(hover:hover){.ds-next button:not(:disabled):hover{filter:brightness(.93)}}.ds-next button:not(:disabled):active{transform:scale(.966)}@media(prefers-reduced-motion:reduce){.ds-next button{transition:none}.ds-next button:not(:disabled):active{transform:none;opacity:.76}}.ds-next button{display:flex;align-items:center;gap:4px;min-height:44px;padding:0;font:600 14px/1.35 Rubik,Arial,sans-serif}.ds-next .ds-name{background:none;color:inherit;font:620 19px/1.28 Rubik,Arial,sans-serif;justify-content:space-between;text-align:start;width:100%}.ds-name small{display:block;margin-top:3px;font:400 14px/1.35 Rubik,Arial,sans-serif}.ds-name bdi{font-variant-numeric:tabular-nums}.ds-actions{display:flex;gap:6px;margin-top:8px}.ds-actions button{flex:1;justify-content:center;background:#fff;color:var(--action,#2e59e8);border-radius:10px}.ds-actions button+button{background:#244ac4;color:#fff;box-shadow:inset 0 0 0 1px #9caeff92}"
+    },
+    {
+      "name": "Recorded payment",
+      "kind": "chip",
+      "refersTo": "chip-held",
+      "description": "The compact row names the payment method.",
+      "html": "<span class=\"ds-chip\" lang=\"he\" dir=\"rtl\">מזומן</span>",
+      "css": ".ds-chip{display:inline-block;font:600 13px/1.35 Rubik,Arial,sans-serif;white-space:nowrap;padding:4px 8px;border-radius:7px;background:var(--cash-bg,#e5f6f0);color:var(--cash,#0a7257)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Tempo",
+    "overview": "The teacher scans the right edge for lesson times, follows the markers down the day and taps הגיע on the blue lesson to record attendance.\n\nOnce marked, the lesson shrinks to a single row. The next unmarked lesson takes its place in blue.",
+    "keyCharacteristics": [
+      "Sunday first, with Hebrew labels and isolated numbers.",
+      "One continuous timeline per day.",
+      "Quick taps and a slower reveal when changing views."
+    ],
+    "rules": [
+      {
+        "name": "The First Unmarked Lesson Rule",
+        "body": "Highlight the first pending lesson in each day, regardless of the clock. Skip the original slot of a moved lesson.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do keep all three lesson actions visible.",
+      "Do pair each result with a marker and a written payment or cancellation label."
+    ],
+    "donts": [
+      "Don't use the alternating pastels to indicate payment type.",
+      "Don't replay the entrance sequence when recording or undoing attendance."
+    ]
+  }
+}

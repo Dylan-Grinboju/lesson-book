@@ -67,10 +67,12 @@ export function noticeLabel(notice) {
   return n === 1 ? 'שעה לפני' : n === 2 ? 'שעתיים לפני' : `${n} שעות לפני`;
 }
 
-export function isLateCancellation(notice) {
-  if (!notice || !Number.isFinite(notice.amount) || notice.amount < 0) return false;
-  const hours = notice.unit === 'days' ? notice.amount * 24 : notice.amount;
-  return hours <= 1;
+// Notice is descriptive. Only the teacher's explicit choice creates a fee.
+export function cancelledLesson(lesson, { notice, note, charge }) {
+  return {
+    ...lesson, status: 'absent', pay: charge ? 'month' : null,
+    notice: notice ?? null, cancellationNote: note?.trim() || '',
+  };
 }
 
 // Older cancellations have no payment recorded and retain their original billing treatment.
@@ -157,7 +159,48 @@ export function weekTotals(entries) {
   return { count, total };
 }
 
+/** The picker and agenda share this grouping. Moved placeholders stay visible
+ * but never count as a second lesson or take the next attendance action. */
+export function weekAgenda(students, lessons, selectedDate) {
+  const start = weekStart(selectedDate);
+  const entries = weekEntries(students, lessons, start);
+  const days = DAYS.map((_, i) => ({ date: addDays(start, i), entries: [], count: 0, next: null }));
+  for (const e of entries) {
+    const day = days[weekday(e.date)];
+    day.entries.push(e);
+    if (e.kind === 'movedAway') continue;
+    day.count++;
+    if (!e.lesson || e.lesson.status === 'scheduled') day.next ??= e;
+  }
+  return { days, totals: weekTotals(entries) };
+}
+
 export const billId = (month, studentId) => `${month}_${studentId}`;
+
+/** A request is a record of work already done. Payment can arrive without one. */
+export function toggleBillStep(row, month, field, date) {
+  const studentId = row.student.id;
+  const bill = { id: billId(month, studentId), studentId, month, paid: false, receipt: false, ...row.bill };
+  if (field === 'requestSent' && row.monthly > 0) {
+    bill.requestSent = !row.requestSent;
+    bill.requestSentAt = bill.requestSent ? date : null;
+  } else if (field === 'paid' && row.monthly > 0) {
+    bill.paid = !row.paid;
+    bill.paidAt = bill.paid ? date : null;
+    bill.paidAmount = bill.paid ? row.monthly : null;
+    if (!bill.paid) {
+      bill.receipt = false;
+      bill.receiptAt = null;
+    }
+  } else if (field === 'receipt' && row.paid) {
+    bill.receipt = !row.receipt;
+    bill.receiptAt = bill.receipt ? date : null;
+    if (!row.monthly) bill.paid = false;
+  } else {
+    return null;
+  }
+  return bill;
+}
 
 /**
  * Per-student totals for one month, plus the month-end payment state.
@@ -188,12 +231,13 @@ export function monthSummary(students, lessons, bills, month) {
   const list = [...rows.values()]
     .map((r) => {
       const bill = billMap.get(billId(month, r.student.id)) || null;
+      const requestSent = r.monthly > 0 && !!bill?.requestSent;
       const paid = r.monthly === 0 || !!bill?.paid;
       const receipt = paid && !!bill?.receipt;
       const paidChanged =
         r.monthly > 0 && !!bill?.paid && bill.paidAmount != null && bill.paidAmount !== r.monthly;
       r.lessons.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
-      return { ...r, bill, paid, receipt, paidChanged };
+      return { ...r, bill, requestSent, paid, receipt, paidChanged };
     })
     .sort((a, b) => a.student.name.localeCompare(b.student.name, 'he'));
 

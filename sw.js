@@ -1,7 +1,7 @@
 // Offline support. App files: network first (so updates arrive), cache as fallback.
 // Firebase SDK files are versioned in their URL: cache first.
 // Firestore and sign-in traffic is never touched here; the SDK handles it.
-const CACHE = 'lesson-book-v2';
+const CACHE = 'lesson-book-v4';
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'logic.js', 'store.js', 'firebase-config.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',

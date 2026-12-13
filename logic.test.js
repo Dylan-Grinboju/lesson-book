@@ -2,12 +2,35 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addDays, addMonths, weekStart, weekday, defaultBillMonth, money, monthExtras, noticeLabel,
-  weekEntries, weekTotals, monthSummary, yearByMonth, billId, slotsSummary, isLateCancellation, moveLabel,
+  weekEntries, weekTotals, weekAgenda, monthSummary, yearByMonth, billId, slotsSummary, cancelledLesson, toggleBillStep, moveLabel,
 } from './logic.js';
 
 const noa = { id: 'noa', name: 'נועה', price: 150, defaultPay: 'cash', slots: [{ id: 'a', weekday: 0, time: '16:00', from: '2026-11-01' }] };
 const itay = { id: 'itay', name: 'איתי', price: 120, defaultPay: 'month', slots: [{ id: 'b', weekday: 3, time: '17:00', from: '2026-11-01' }] };
 const WEEK = '2026-11-29'; // Sunday
+
+test('agenda spans a month boundary and keeps moved placeholders out of lesson counts', () => {
+  const moved = { id: 'm', studentId: 'noa', slotDate: WEEK, slotTime: '16:00',
+    date: '2026-12-02', time: '14:30', status: 'scheduled', price: 150 };
+  const { days, totals } = weekAgenda([noa, itay], [moved], '2026-12-03');
+  assert.equal(days[0].date, WEEK);
+  assert.equal(days[0].entries[0].kind, 'movedAway');
+  assert.equal(days[0].next, null);
+  assert.deepEqual(days.map(d => d.count), [0, 0, 0, 2, 0, 0, 0]);
+  assert.equal(days[3].next.lesson, moved);
+  assert.equal(days[6].date, '2026-12-05');
+  assert.deepEqual(totals, { count: 0, total: 0 });
+});
+
+test('attendance advances past held and cancelled lessons and keeps whole-week totals', () => {
+  const extra = { id: 'a', studentId: 'noa', date: WEEK, time: '13:00', status: 'held', price: 150 };
+  const cancelled = { ...extra, id: 'b', time: '15:00', status: 'absent', pay: 'month' };
+  const { days, totals } = weekAgenda([noa, itay], [extra, cancelled], '2026-12-02');
+  assert.equal(days[0].count, 3);
+  assert.equal(days[0].next.time, '16:00');
+  assert.equal(days[3].next.student, itay);
+  assert.deepEqual(totals, { count: 1, total: 300 });
+});
 
 test('date helpers', () => {
   assert.equal(weekday('2026-11-29'), 0);
@@ -38,13 +61,21 @@ test('unmarked slots come from the weekly schedule', () => {
   ]);
 });
 
-test('one hour of notice or less incurs a cancellation fee, including no notice', () => {
-  for (const amount of [0, 0.5, 1]) {
-    assert.equal(isLateCancellation({ amount, unit: 'hours' }), true);
+test('cancellation fee is explicit and independent of notice and usual payment method', () => {
+  const lesson = { id: '1', studentId: noa.id, date: WEEK, time: '16:00', status: 'held', price: 135, pay: 'cash' };
+  for (const notice of [null, { amount: 1, unit: 'hours' }, { amount: 3, unit: 'hours' }, { amount: 1, unit: 'days' }]) {
+    const charged = cancelledLesson(lesson, { notice, note: '  מבחן מחר  ', charge: true });
+    assert.equal(charged.status, 'absent');
+    assert.equal(charged.pay, 'month');
+    assert.equal(charged.cancellationNote, 'מבחן מחר');
+    assert.deepEqual(charged.notice, notice);
+    assert.equal(monthSummary([noa], [charged], [], '2026-11').totals.open, 135);
+    const waived = cancelledLesson(charged, { notice, note: '', charge: false });
+    assert.equal(waived.pay, null);
+    assert.equal(waived.cancellationNote, '');
+    assert.equal(yearByMonth([waived], 2026)[10], 0);
+    assert.equal(yearByMonth([charged], 2026)[10], 135, 'editing does not mutate undo history');
   }
-  assert.equal(isLateCancellation({ amount: 1.01, unit: 'hours' }), false);
-  assert.equal(isLateCancellation({ amount: 1, unit: 'days' }), false);
-  assert.equal(isLateCancellation(null), false);
 });
 
 test('fees are due at month end and count once as income without adding attendance', () => {
@@ -129,6 +160,44 @@ test('month summary: cash is paid on the spot, receipts need payment first', () 
   assert.equal(byId.itay.paid, false);
   assert.equal(byId.itay.receipt, false, 'a receipt without payment does not count');
   assert.deepEqual(totals, { count: 3, total: 390, cash: 150, monthly: 240, open: 240, missingReceipts: 2 });
+});
+
+test('request, payment and receipt have separate, reversible monthly state', () => {
+  const month = '2026-11';
+  const lesson = { studentId: itay.id, date: WEEK, time: '17:00', status: 'held', pay: 'month', price: 120 };
+  const row = bill => monthSummary([itay], [lesson], bill ? [bill] : [], month).rows[0];
+  const change = (bill, step) => toggleBillStep(row(bill), month, step, WEEK);
+  assert.equal(row().requestSent, false);
+  const sent = change(null, 'requestSent');
+  assert.equal(sent.requestSentAt, WEEK);
+  assert.equal(row(sent).requestSent, true);
+  assert.equal(row(sent).paid, false);
+  assert.equal(change(sent, 'receipt'), null);
+  const paid = change(sent, 'paid');
+  assert.equal(paid.paidAmount, 120);
+  assert.equal(paid.requestSent, true);
+  const receipted = change(paid, 'receipt');
+  assert.equal(receipted.receiptAt, WEEK);
+  const reopened = change(receipted, 'paid');
+  assert.equal(reopened.paid, false);
+  assert.equal(reopened.receipt, false);
+  assert.equal(reopened.requestSent, true);
+  assert.equal(change(reopened, 'requestSent').requestSentAt, null);
+  assert.equal(row(change(null, 'paid')).requestSent, false, 'payment does not invent a request');
+  assert.equal(row({ ...sent, id: billId('2026-10', itay.id) }).requestSent, false);
+  const legacy = { id: paid.id, paid: true, paidAmount: 120, receipt: true };
+  assert.equal(row(legacy).requestSent, false);
+  assert.equal(change(legacy, 'requestSent').receipt, true);
+});
+
+test('cash-only rows skip request and payment and allow a receipt', () => {
+  const lesson = { studentId: noa.id, date: WEEK, time: '16:00', status: 'held', pay: 'cash', price: 150 };
+  const row = monthSummary([noa], [lesson], [], '2026-11').rows[0];
+  assert.equal(toggleBillStep(row, '2026-11', 'requestSent', WEEK), null);
+  assert.equal(toggleBillStep(row, '2026-11', 'paid', WEEK), null);
+  const receipt = toggleBillStep(row, '2026-11', 'receipt', WEEK);
+  assert.equal(receipt.receipt, true);
+  assert.equal(receipt.paid, false, 'no monthly payment recorded');
 });
 
 test('month summary flags a paid month whose amount changed later', () => {

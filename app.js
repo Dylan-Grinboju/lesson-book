@@ -2,8 +2,8 @@ import { firebaseConfig } from './firebase-config.js';
 import { localBackend, cloudBackend, COLLECTIONS } from './store.js';
 import {
   DAYS, DAYS_SHORT, toISO, addDays, weekday, weekStart, monthOf, addMonths, shortDate, monthLabel,
-  defaultBillMonth, money, monthExtras, noticeLabel, isLateCancellation, isBillable, moveLabel,
-  weekEntries, weekTotals, monthSummary, yearByMonth, billId, slotsSummary, isMoved,
+  defaultBillMonth, money, monthExtras, noticeLabel, cancelledLesson, isBillable, moveLabel,
+  weekAgenda, monthSummary, yearByMonth, toggleBillStep, slotsSummary, isMoved,
 } from './logic.js';
 
 const root = document.getElementById('app');
@@ -18,7 +18,9 @@ const S = {
   extraDraft: { note: '', amount: '' },
   loaded: false,
   view: 'week',
-  week: weekStart(today()),
+  day: today(),
+  fullWeek: false,
+  settingsFrom: 'students',
   billMonth: defaultBillMonth(today()),
   incomeMonth: monthOf(today()),
   expanded: new Set(),
@@ -41,8 +43,11 @@ const activeStudents = () =>
 const dayLabel = (iso) => `${DAYS[weekday(iso)]} ${shortDate(iso)}`;
 const lessonsCount = (n) => (n === 1 ? 'שיעור אחד' : `${n} שיעורים`);
 const payLabel = (pay) => (pay === 'cash' ? 'מזומן' : 'סוף חודש');
-// One-tap answers for "how long before did they cancel?"; amount 0 = no notice.
-const NOTICE_PICKS = [['שעה', 1, 'hours'], ['3 שעות', 3, 'hours'], ['יום', 1, 'days'], ['יומיים', 2, 'days'], ['שבוע', 7, 'days'], ['בלי הודעה', 0, 'hours']];
+const NOTICE_PICKS = [
+  { amount: 1, unit: 'hours' },
+  { amount: 3, unit: 'hours' },
+  { amount: 1, unit: 'days' },
+];
 
 // ---------- writes with one-step undo ----------
 
@@ -53,11 +58,15 @@ function apply(changes) {
   }
 }
 
-function commit(changes, message) {
+function commit(changes, message, previousDay) {
   apply(changes);
   if (!message) return;
   const undo = changes.map(({ col, id, before }) => ({ col, id, after: before }));
-  showToast(message, () => apply(undo));
+  const changedDay = S.day;
+  showToast(message, () => {
+    if (previousDay && S.view === 'week' && S.day === changedDay) S.day = previousDay;
+    apply(undo);
+  });
 }
 
 function lessonChange(before, after) {
@@ -68,10 +77,10 @@ let toastTimer;
 function showToast(text, undo) {
   clearTimeout(toastTimer);
   S.toast = { text, undo };
-  render();
+  renderToast();
   toastTimer = setTimeout(() => {
     S.toast = null;
-    render();
+    renderToast();
   }, 5000);
 }
 
@@ -91,30 +100,32 @@ function markHeld(e, pay) {
   l.status = 'held';
   l.pay = pay;
   l.notice = null;
-  commit([lessonChange(e.lesson, l)], `${e.student.name}: הגיע/ה · ${payLabel(pay)} ${money(l.price)}`);
+  delete l.cancellationNote;
+  commit([lessonChange(e.lesson, l)], `${e.student.name}: הגיע · ${payLabel(pay)} ${money(l.price)}`);
 }
 
 const defaultPay = (student) => (student.defaultPay === 'cash' ? 'cash' : 'month');
 
-// notice: { amount, unit: 'hours' | 'days' } (amount 0 = no notice), or null when not recorded
-function markAbsent(e, notice = null) {
-  const l = entryLesson(e);
-  l.status = 'absent';
-  l.pay = isLateCancellation(notice) ? 'month' : null;
-  l.notice = notice;
+function markAbsent(chargeFee) {
+  const { target: e, notice, note } = S.sheet;
+  S.sheet = null;
+  const l = cancelledLesson(entryLesson(e), { notice, note, charge: chargeFee });
   const charge = l.pay ? `${money(l.price)} לחיוב בסוף החודש` : 'ללא חיוב';
   const details = ['בוטל', noticeLabel(notice)].filter(Boolean).join(' ');
   commit([lessonChange(e.lesson, l)], `${e.student.name}: ${details} · ${charge}`);
 }
 
 function openCancellation(target) {
-  const notice = target.lesson?.notice;
-  S.sheet = { type: 'absent', target, amount: notice ? String(notice.amount) : '', unit: notice?.unit || 'hours' };
+  S.sheet = {
+    type: 'absent', target, notice: target.lesson?.notice ?? null,
+    note: target.lesson?.cancellationNote ?? '',
+  };
 }
 
 function clearMark(e) {
   if (!e.lesson) return;
   const l = { ...e.lesson, status: 'scheduled', pay: null, notice: null };
+  delete l.cancellationNote;
   const back = l.slotDate && !isMoved(l);
   commit([lessonChange(e.lesson, back ? null : l)], 'הסימון בוטל');
 }
@@ -127,11 +138,14 @@ function moveLesson(e, date, time) {
   if (l.status === 'absent') {
     l.status = 'scheduled';
     l.notice = null;
+    delete l.cancellationNote;
     l.pay = null;
   }
   const backToSlot = l.slotDate && !isMoved(l) && l.status === 'scheduled';
+  const previousDay = S.day;
+  S.day = date;
   const verb = l.slotDate && !isMoved(l) ? 'הוחזר' : moveLabel(e.date, e.time, date, time);
-  commit([lessonChange(e.lesson, backToSlot ? null : l)], `${e.student.name}: השיעור ${verb} ליום ${dayLabel(date)} בשעה ${time}`);
+  commit([lessonChange(e.lesson, backToSlot ? null : l)], `${e.student.name}: השיעור ${verb} ליום ${dayLabel(date)} בשעה ${time}`, previousDay);
 }
 
 function deleteLesson(e) {
@@ -141,8 +155,9 @@ function deleteLesson(e) {
 function addExtra(studentId, date, time) {
   const s = studentById(studentId);
   const l = { id: newId(), studentId, slotDate: null, slotTime: null, date, time, status: 'scheduled', pay: null, price: s.price };
-  commit([lessonChange(null, l)], `נוסף שיעור ל${s.name}`);
-  S.week = weekStart(date);
+  const previousDay = S.day;
+  S.day = date;
+  commit([lessonChange(null, l)], `נוסף שיעור ל${s.name}`, previousDay);
 }
 
 // ---------- month-end actions ----------
@@ -151,23 +166,8 @@ function toggleBill(studentId, field) {
   const month = S.billMonth;
   const row = monthSummary(S.data.students, S.data.lessons, S.data.bills, month).rows.find((r) => r.student.id === studentId);
   if (!row) return;
-  const id = billId(month, studentId);
-  const before = S.data.bills.find((b) => b.id === id) || null;
-  const bill = { id, studentId, month, paid: false, receipt: false, ...before };
-  if (field === 'paid') {
-    if (row.paid && row.monthly > 0) {
-      // Not paid means no receipt either.
-      Object.assign(bill, { paid: false, paidAt: null, paidAmount: null, receipt: false, receiptAt: null });
-    } else {
-      Object.assign(bill, { paid: true, paidAt: today(), paidAmount: row.monthly });
-    }
-  } else {
-    if (!row.paid) return;
-    const on = !row.receipt;
-    Object.assign(bill, { receipt: on, receiptAt: on ? today() : null });
-    if (row.monthly === 0) bill.paid = false; // cash-only months don't need a paid flag
-  }
-  commit([{ col: 'bills', id, before, after: bill }]);
+  const bill = toggleBillStep(row, month, field, today());
+  if (bill) commit([{ col: 'bills', id: bill.id, before: row.bill, after: bill }]);
 }
 
 function confirmPaidAmount(studentId) {
@@ -296,131 +296,170 @@ async function importBackup(file) {
 // ---------- rendering ----------
 
 const iconPaths = {
-  week: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3"/>',
-  month: '<path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM8 8h8M8 12h6"/>',
-  income: '<path d="M3 4v16h18M7 16v-4m5 4V8m5 8V5"/>',
-  students: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m0-15a3 3 0 0 1 0 6m3 3a5 5 0 0 1 3 5"/>',
-  right: '<path d="m9 6 6 6-6 6"/>',
-  left: '<path d="m15 6-6 6 6 6"/>',
-  settings: '<path d="M3 6h4m5 0h9M3 12h10m5 0h3M3 18h3m5 0h10"/><circle cx="9.5" cy="6" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="8.5" cy="18" r="2.5"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
+  week: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M6 3v4m12-4v4M3 10h18M8 14h.2m3.7 0h.2m3.7 0h.2M8 17.5h.2m3.7 0h.2"/>',
+  month: '<path d="M5 21V4q0-1 1-1h12q1 0 1 1v17l-3.5-2-3.5 2-3.5-2L5 21ZM9 8h6m-6 4h4"/>',
+  income: '<path d="M4 20V10m8 10V4m8 16v-6"/>',
+  students: '<circle cx="9" cy="8" r="4"/><path d="M2 20c0-7 14-7 14 0M16 4.5a3.6 3.6 0 0 1 0 7M18 15c2.7.6 4 2.5 4 5"/>',
+  right: '<path d="m9 5 7 7-7 7"/>',
+  left: '<path d="m15 5-7 7 7 7"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  settings: '<path d="M10 2h4l.7 2.6 2.2 1.2 2.6-.6 2 3.5-1.9 2v2.6l1.9 2-2 3.5-2.6-.6-2.2 1.2L14 22h-4l-.7-2.6-2.2-1.2-2.6.6-2-3.5 1.9-2v-2.6l-1.9-2 2-3.5 2.6.6 2.2-1.2L10 2Z"/><circle cx="12" cy="12" r="3.3"/>',
+  plus: '<path d="M12 4v16M4 12h16"/>',
   cloud: '<path d="M7 18a5 5 0 1 1 0-10 6 6 0 0 1 11.5 2A4 4 0 0 1 18 18z"/><path d="m9 13 2 2 4-4"/>',
+  tick: '<path d="m4.5 12.5 5 5 10-11"/>',
+  close: '<path d="M6 6l12 12M6 18 18 6"/>',
+  edit: '<path d="m15.5 5.5 3 3M4 20l4.5-1L20 7.5a2.4 2.4 0 0 0-3.5-3.5L5 15.5 4 20Z"/>',
+  lock: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+  undo: '<path d="M9 5l-6 6 6 6m-6-6h12q6 0 6 7"/>',
 };
 function icon(name) {
-  return `<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[name]}</svg>`;
+  return `<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[name]}</svg>`;
 }
 
 function brand() {
-  return '<div class="brand"><img src="icons/icon.svg" width="38" height="38" alt=""><span>יומן שיעורים</span></div>';
+  return '<div class="brand"><img src="icons/icon.svg" width="30" height="30" alt=""><span>יומן שיעורים</span></div>';
 }
 
 function statusLine() {
   const s = S.status;
-  if (s.state === 'local') return `<div class="status warn">מצב בדיקה: הנתונים נשמרים רק בדפדפן הזה, בלי גיבוי</div>`;
-  if (s.state === 'error') return `<div class="status bad">⚠ הגיבוי נכשל: ${esc(s.message)}</div>`;
-  if (s.state === 'pending') return `<div class="status pending">שמור בטלפון, יגובה כשיהיה אינטרנט</div>`;
+  if (s.state === 'local') return '<div class="status warn">מצב בדיקה: הנתונים נשמרים רק בדפדפן הזה, בלי גיבוי</div>';
+  if (s.state === 'error') return `<div class="status bad" role="alert">הגיבוי נכשל: ${esc(s.message)}</div>`;
+  if (s.state === 'pending') return '<div class="status pending">שמור בטלפון, יגובה כשיהיה אינטרנט</div>';
   const t = s.at ? s.at.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '';
-  return `<div class="status ok">${icon('cloud')} מגובה ${t ? num(t) : ''}</div>`;
+  return `<div class="status ok" title="גיבוי אחרון ${esc(t)}">${icon('cloud')} מגובה ${t ? num(t) : ''}</div>`;
 }
 
-function header(title, period, prevAct, nextAct, extra = '') {
+function header(title, period, prevAct, nextAct) {
   return `<header class="bar">
-    <div class="title"><h1>${title}</h1><p class="period">${period}</p></div>
-    <div class="pager">${extra}<button class="nav" data-act="${prevAct}" aria-label="הקודם">${icon('right')}</button>
+    <div class="title"><h1>${title}</h1>${period ? `<p class="period">${period}</p>` : ''}</div>
+    <div class="pager"><button class="nav" data-act="${prevAct}" aria-label="הקודם">${icon('right')}</button>
     <button class="nav" data-act="${nextAct}" aria-label="הבא">${icon('left')}</button></div>
   </header>`;
 }
 
 function renderWeek() {
-  const start = S.week;
   const t = today();
-  const entries = weekEntries(S.data.students, S.data.lessons, start);
+  const { days, totals } = weekAgenda(S.data.students, S.data.lessons, S.day);
   S.entries = new Map();
-  const totals = weekTotals(entries);
-  const back = start !== weekStart(t) ? `<button class="link" data-act="week-today">חזרה להיום</button>` : '';
-  const dateFormat = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'long', year: 'numeric' });
-  const weekLabel = dateFormat.formatRange(new Date(start + 'T12:00'), new Date(addDays(start, 6) + 'T12:00'));
-  let html = header('יומן שבועי', weekLabel, 'week-prev', 'week-next', back);
-
+  const calendar = days.map(({ date, entries, count }, i) => {
+    const dots = '<i></i>'.repeat(Math.min(3, count)) || (entries.length ? '<i class="moved-dot"></i>' : '');
+    return `<button data-act="day" data-date="${date}" aria-pressed="${!S.fullWeek && date === S.day}"
+      ${date === t ? 'aria-current="date"' : ''} aria-label="${dayLabel(date)}, ${lessonsCount(count)}">
+      ${DAYS_SHORT[i]}<b>${Number(date.slice(-2))}</b><span class="dots" aria-hidden="true">${dots}</span></button>`;
+  }).join('');
+  const add = S.data.students.some(s => !s.archivedAt)
+    ? `<button class="primary add-lesson" data-act="extra-open">${icon('plus')} שיעור נוסף</button>` : '';
+  const month = monthLabel(monthOf(S.day));
+  const picker = `<div class="planner">
+    <section class="calendar">${header(month, '', 'week-prev', 'week-next')}
+      <div class="dates" aria-label="ימי השבוע">${calendar}</div>
+    </section>
+    <div class="summary"><span><b>${num(totals.count)}</b> ${totals.count === 1 ? 'שיעור התקיים' : 'שיעורים התקיימו'}</span>
+      <span>הכנסה השבוע <b>${m(totals.total)}</b></span></div>${add}
+  </div>`;
   if (!S.data.students.length) {
-    return html + `<section class="first-lesson"><h2>עוד אין תלמידים ביומן</h2><p>אחרי הוספת תלמיד ושעה קבועה, השיעורים יופיעו כאן בכל שבוע.</p><button class="primary" data-act="student-new">${icon('plus')} הוספת תלמיד ראשון</button></section>`;
+    return picker + `<section class="first-lesson"><h2>עוד אין תלמידים ביומן</h2><p>אחרי הוספת תלמיד ושעה קבועה, השיעורים יופיעו כאן בכל שבוע.</p><button class="primary" data-act="student-new">${icon('plus')} הוספת תלמיד ראשון</button></section>`;
   }
 
-  html += `<div class="summary"><span>שיעורים שהתקיימו <b>${num(totals.count)}</b></span><span>הכנסה משיעורים <b>${m(totals.total)}</b></span></div>`;
-  const days = new Map();
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(start, i);
-    if (d === t) days.set(d, []);
-  }
-  for (const e of entries) {
-    if (!days.has(e.date)) days.set(e.date, []);
-    days.get(e.date).push(e);
-  }
-  if (!days.size) html += '<p class="empty muted">אין שיעורים בשבוע הזה</p>';
-  for (const [date, list] of [...days].sort(([a], [b]) => a.localeCompare(b))) {
-    html += `<h2 class="day${date === t ? ' today' : ''}">${DAYS[weekday(date)]} <span>${num(shortDate(date))}</span>${date === t ? '<small>היום</small>' : ''}</h2>`;
-    if (!list.length) html += `<p class="muted small">אין שיעורים היום</p>`;
-    for (const e of list) html += renderEntry(e);
-  }
-  html += `<button class="add" data-act="extra-open">+ שיעור נוסף</button>`;
-  return html;
+  const selected = days[weekday(S.day)];
+  const shown = S.fullWeek ? days.filter(d => d.entries.length || d.date === t) : [selected];
+  const back = S.day === t && !S.fullWeek ? '<span class="today">היום</span>' : '<button class="link" data-act="week-today">חזרה להיום</button>';
+  const heading = S.fullWeek ? 'כל השבוע' : `יום ${DAYS[weekday(S.day)]}`;
+  const timeline = shown.map(({ date, entries, count, next }) => {
+    let upcoming = 0;
+    const rows = entries.map(e => {
+      const color = e === next ? 'next' : (upcoming % 2 ? 'aqua' : 'lavender');
+      if (e !== next && e.kind !== 'movedAway' && (!e.lesson || e.lesson.status === 'scheduled')) upcoming++;
+      return renderEntry(e, color);
+    });
+    return `${S.fullWeek ? `<h3 class="day-label">יום ${dayLabel(date)} ${date === t ? '<span class="today">היום</span>' : ''}<small>${lessonsCount(count)}</small></h3>` : ''}
+      <div class="timeline">${rows.join('') || '<p class="empty muted">אין שיעורים ביום הזה</p>'}</div>`;
+  }).join('');
+  return picker + `<section class="agenda">
+    <div class="day-heading">
+      <h2><button data-act="all-days" aria-expanded="${S.fullWeek}" aria-label="${heading}, ${S.fullWeek ? 'הצגת יום אחד' : 'הצגת כל השבוע'}">${heading} ${icon('down')}</button></h2>
+      ${back}
+      <small>${lessonsCount(S.fullWeek ? days.reduce((n, d) => n + d.count, 0) : selected.count)}</small>
+    </div>
+    ${timeline || '<p class="empty muted">אין שיעורים בשבוע הזה</p>'}
+  </section>`;
 }
 
-function renderEntry(e) {
-  const key = e.lesson ? `${e.kind}|${e.lesson.id}` : `slot|${e.student.id}|${e.date}|${e.time}`;
-  S.entries.set(key, e);
+function cancellationNote(lesson) {
+  return lesson?.status === 'absent' && lesson.cancellationNote
+    ? `<span class="cancel-note" dir="auto">${esc(lesson.cancellationNote)}</span>` : '';
+}
+
+function renderEntry(e, color) {
   const s = e.student;
   const l = e.lesson;
-  const timeCell = `<span class="time">${num(e.time)}</span>`;
-
-  if (e.kind === 'movedAway') {
-    const verb = moveLabel(l.slotDate, l.slotTime, l.date, l.time);
-    return `<button class="entry faded" data-act="entry-menu" data-key="${esc(key)}">
-      <div class="line">${timeCell}<span class="who"><b>${esc(s.name)}</b><small>${verb} ליום ${dayLabel(l.date)} בשעה ${num(l.time)}</small></span><span class="chip">↩</span></div>
-    </button>`;
-  }
-
+  const moved = e.kind === 'movedAway';
+  // Stable across the first attendance mark, when a slot acquires a stored lesson.
+  const key = l && !l.slotDate ? `extra|${l.id}` : `${moved ? 'from' : 'slot'}|${s.id}|${l?.slotDate ?? e.slotDate}|${l?.slotTime ?? e.slotTime}`;
+  S.entries.set(key, e);
+  const attrs = `data-key="${esc(key)}"`;
   const def = defaultPay(s);
-  const unmarked = !l || l.status === 'scheduled';
-  let tags = '';
+  const pending = !moved && (!l || l.status === 'scheduled');
+  let tag = '';
   if (l && isMoved(l)) {
     const verb = moveLabel(l.slotDate, l.slotTime, l.date, l.time);
     const from = l.slotDate === l.date ? `משעה ${num(l.slotTime)}` : `מיום ${dayLabel(l.slotDate)}`;
-    tags = ` <span class="tag">${verb} ${from}</span>`;
+    tag = `<span class="tag">${verb} ${from}</span>`;
   } else if (l && !l.slotDate) {
-    tags = ` <span class="tag">שיעור נוסף</span>`;
+    tag = '<span class="tag">שיעור נוסף</span>';
   }
-  // Before marking, show which payment ✓ will use.
-  let note = m(l?.price ?? s.price) + (unmarked ? ` · ${payLabel(def)}` : '') + tags;
 
-  if (l && l.status === 'held') {
-    return `<button class="entry done" data-act="entry-menu" data-key="${esc(key)}">
-      <div class="line">${timeCell}<span class="who"><b>${esc(s.name)}</b><small>${note}</small></span>
-      <span class="chip ${l.pay}">✓ ${payLabel(l.pay)}</span></div>
-    </button>`;
-  }
-  if (l && l.status === 'absent') {
-    const notice = l.notice ? (Number(l.notice.amount) ? `בוטל ${noticeLabel(l.notice)}` : noticeLabel(l.notice)) : '';
+  let note = m(l?.price ?? s.price) + (pending ? ` · ${payLabel(def)}` : '') + tag;
+  let chip = '';
+  let marker = '<i></i>';
+  let type = color;
+  if (moved) {
+    type = 'faded';
+    note = `${moveLabel(l.slotDate, l.slotTime, l.date, l.time)} ליום ${dayLabel(l.date)} בשעה ${num(l.time)}`;
+    marker = icon('undo');
+  } else if (l?.status === 'held') {
+    type = 'done';
+    marker = icon('tick');
+    chip = `<span class="chip">${payLabel(l.pay)}</span>`;
+  } else if (l?.status === 'absent') {
+    type = 'absent';
+    marker = icon('close');
+    chip = '<span class="chip">בוטל</span>';
+    const notice = l.notice ? noticeLabel(l.notice) : '';
     const charge = isBillable(l) ? `${m(l.price)} לחיוב בסוף החודש` : 'ללא חיוב';
-    const absentNote = [esc(notice), charge].filter(Boolean).join(' · ') + tags;
-    return `<button class="entry done" data-act="entry-menu" data-key="${esc(key)}">
-      <div class="line">${timeCell}<span class="who"><b>${esc(s.name)}</b><small>${absentNote}</small></span>
-      <span class="chip absent">✗ בוטל</span></div>
-    </button>`;
+    note = [esc(notice), charge].filter(Boolean).join(' · ') + tag + cancellationNote(l);
   }
-  return `<div class="entry">
-    <div class="line">${timeCell}<span class="who"><b>${esc(s.name)}</b><small>${note}</small></span>
-      <button class="more" data-act="entry-menu" data-key="${esc(key)}" aria-label="עריכת שיעור של ${esc(s.name)}">עריכה</button></div>
-    <div class="pay">
-      <button class="attend yes" data-act="arrived" data-key="${esc(key)}">✓ הגיע/ה</button>
-      <button class="attend no" data-act="cancel-lesson" data-key="${esc(key)}">✗ ביטול שיעור</button>
-    </div>
-  </div>`;
+  const who = `<span class="who"><b>${esc(s.name)}</b><small>${note}</small></span>`;
+  const ticket = pending
+    ? `<div class="entry">
+        <div class="line">${who}</div>
+        <div class="pay">
+          <button class="attend yes" data-act="arrived" ${attrs} aria-label="הגיע · ${esc(s.name)}">${icon('tick')} הגיע</button>
+          <button class="attend change" data-act="entry-menu" ${attrs} aria-label="שינוי · ${esc(s.name)}">${icon('edit')} שינוי</button>
+          <button class="attend no" data-act="cancel-lesson" ${attrs} aria-label="ביטול · ${esc(s.name)}">${icon('close')} ביטול</button>
+        </div>
+      </div>`
+    : `<button class="entry line" data-act="entry-menu" ${attrs}>${who}${chip}</button>`;
+  return `<article class="session ${type}" data-row="${esc(key)}">
+    <span class="time">${num(e.time)}</span><span class="rail">${marker}</span>${ticket}
+  </article>`;
 }
 
-function toggle(act, id, on, label, disabled = false) {
-  return `<button class="switch-wrap" role="switch" aria-checked="${on}" data-act="${act}" data-id="${esc(id)}" ${disabled ? 'disabled' : ''}>
-    <span>${label}</span><span class="switch${on ? ' on' : ''}"></span></button>`;
+function billSteps(row) {
+  const { student, requestSent, paid, receipt } = row;
+  const step = (action, label, checked, current, disabled = false) =>
+    `<button class="bill-step${current ? ' current' : ''}" aria-pressed="${checked}" data-act="bill-${action}"
+      data-id="${esc(student.id)}" ${disabled ? 'disabled title="ניתן לסמן קבלה לאחר התשלום"' : ''}
+      ${action === 'request' ? 'aria-label="נשלחה בקשת תשלום" title="סימון בקשת תשלום שנשלחה"' : ''}>
+      <span class="step-dot">${checked ? icon('tick') : disabled ? icon('lock') : ''}</span>${label}
+    </button>`;
+  const collection = row.monthly > 0
+    ? step('request', 'נשלחה בקשה', requestSent, !requestSent && !paid)
+      + step('paid', 'שולם', paid, requestSent && !paid)
+    : `<span class="cashnote">${icon('tick')} שולם במזומן</span>`;
+  return `<div class="bill-steps" role="group" aria-label="מעקב תשלום · ${esc(student.name)}">
+    ${collection}${step('receipt', 'הופקה קבלה', receipt, paid && !receipt, !paid)}
+  </div>`;
 }
 
 function renderMonth() {
@@ -438,20 +477,18 @@ function renderMonth() {
     const open = S.expanded.has(id);
     const mixed = r.cash > 0 && r.monthly > 0
       ? `<small>מזומן ${m(r.cash)} · סוף חודש ${m(r.monthly)}</small>` : '';
-    const payCell = r.monthly > 0
-      ? toggle('bill-paid', id, r.paid, 'שולם')
-      : `<span class="cashnote">שולם במזומן</span>`;
     const cancellations = r.lessons.length - r.count;
     const items = [];
     if (r.count) items.push(lessonsCount(r.count));
     if (cancellations) items.push(`דמי ביטול (${num(cancellations)})`);
     html += `<div class="bill${r.receipt ? ' complete' : ''}">
       <div class="bill-line">
-        <button class="who" data-act="bill-expand" data-id="${esc(id)}">
-          <b>${esc(r.student.name)} <span class="caret">${open ? '▴' : '▾'}</span></b>
-          <small>${items.join(' · ')} · ${m(r.total)}</small>${mixed}
+        <button class="bill-title" data-act="bill-expand" aria-expanded="${open}" data-id="${esc(id)}">
+          <span class="who"><b>${esc(r.student.name)} ${icon('down')}</b>
+            <small>${items.join(' · ')}</small>${mixed}</span>
+          <strong>${m(r.total)}</strong>
         </button>
-        <div class="toggles">${payCell}${toggle('bill-receipt', id, r.receipt, 'קבלה', !r.paid)}</div>
+        ${billSteps(r)}
       </div>`;
     if (r.paidChanged) {
       html += `<div class="warnline">הסכום השתנה אחרי הסימון: שולמו ${m(r.bill.paidAmount)}, עכשיו ${m(r.monthly)}
@@ -459,7 +496,7 @@ function renderMonth() {
     }
     if (open) {
       html += `<ul class="lessons">${r.lessons
-        .map((l) => `<li><span>${dayLabel(l.date)}</span><span>${l.status === 'absent' ? 'דמי ביטול' : payLabel(l.pay)}</span>${m(l.price)}</li>`)
+        .map((l) => `<li><span>${dayLabel(l.date)}</span><span>${l.status === 'absent' ? 'דמי ביטול' : payLabel(l.pay)}</span>${m(l.price)}${cancellationNote(l)}</li>`)
         .join('')}</ul>`;
     }
     html += `</div>`;
@@ -482,25 +519,25 @@ function renderIncome() {
     <div class="card"><small>סה״כ החודש</small><b>${m(totals.total + extras.total)}</b>${extras.total ? `<small>שיעורים ${m(totals.total)}</small><small>נוספות ${m(extras.total)}</small>` : ''}</div>
     <div class="card"><small>שיעורים</small><b>${num(totals.count)}</b></div>
   </div>
-  <div class="cards">
+  <div class="cards breakdown">
     <div class="card"><small>מזומן</small><b>${m(totals.cash)}</b></div>
     <div class="card"><small>סוף חודש</small><b>${m(totals.monthly)}</b>${totals.open ? `<small class="warntext">מתוכם ${m(totals.open)} עוד לא שולם</small>` : ''}</div>
   </div>
-  <section class="extras">
-    <h2>הכנסות נוספות</h2>
+  <h2 class="chart-title">הכנסות ב־${year} <span>${m(yearTotal)}</span></h2>
+  <div class="bars" dir="ltr">${months
+    .map((v, i) => `<button class="bar-col${i === cur ? ' cur' : ''}" data-act="income-month" data-month="${year}-${String(i + 1).padStart(2, '0')}" aria-pressed="${i === cur}" aria-label="${monthLabel(`${year}-${String(i + 1).padStart(2, '0')}`)}: ${money(v)}">
+      <span class="bar-fill" style="height:${Math.round((v / max) * 100)}%"></span><span class="bar-label">${i + 1}</span></button>`)
+    .join('')}</div>
+  <details class="extras" ${S.extraDraft.amount || S.extraDraft.note ? 'open' : ''}>
+    <summary>${icon('plus')} הכנסות נוספות <span>${m(extras.total)}</span></summary>
     ${extras.list.map((e) => `<div class="extra-row"><span>${esc(e.note || 'הכנסה נוספת')}</span>${m(e.amount)}
-      <button class="icon" data-act="income-del" data-id="${esc(e.id)}" aria-label="מחיקה">✕</button></div>`).join('')}
+      <button class="icon" data-act="income-del" data-id="${esc(e.id)}" aria-label="מחיקה">${icon('close')}</button></div>`).join('')}
     <div class="extra-add">
       <input data-extra="note" aria-label="תיאור ההכנסה (לא חובה)" placeholder="תיאור (לא חובה)" value="${esc(S.extraDraft.note)}" autocomplete="off">
       <input data-extra="amount" aria-label="סכום בשקלים" type="number" inputmode="numeric" min="0" placeholder="סכום ₪" value="${esc(S.extraDraft.amount)}">
       <button data-act="income-add">הוספה</button>
     </div>
-  </section>
-  <h2 class="day">${year} לפי חודש · סה״כ ${m(yearTotal)}</h2>
-  <div class="bars" dir="ltr">${months
-    .map((v, i) => `<button class="bar-col${i === cur ? ' cur' : ''}" data-act="income-month" data-month="${year}-${String(i + 1).padStart(2, '0')}" aria-label="${monthLabel(`${year}-${String(i + 1).padStart(2, '0')}`)}: ${money(v)}">
-      <span class="bar-fill" style="height:${Math.round((v / max) * 100)}%"></span><span class="bar-label">${i + 1}</span></button>`)
-    .join('')}</div>`;
+  </details>`;
 
   if (rows.length) {
     html += `<table class="table"><thead><tr><th>תלמיד</th><th>שיעורים</th><th>סכום</th></tr></thead><tbody>${[...rows]
@@ -517,15 +554,14 @@ function renderStudents() {
   const t = today();
   const active = activeStudents();
   const archived = S.data.students.filter((s) => s.archivedAt).sort((a, b) => a.name.localeCompare(b.name, 'he'));
-  let html = `<header class="bar"><div class="title"><h1>תלמידים</h1></div>
-    <button class="nav" data-act="settings" aria-label="הגדרות וגיבוי">${icon('settings')}</button>
-    <button class="primary" data-act="student-new">${icon('plus')} תלמיד חדש</button></header>`;
+  let html = `<header class="bar"><div class="title"><h1>תלמידים</h1><p class="period">${active.length} תלמידים פעילים</p></div>
+    <button class="link" data-act="student-new">${icon('plus')} הוספת תלמיד</button></header>`;
   const row = (s) => `<button class="srow" data-act="student-open" data-id="${esc(s.id)}">
       <span class="initial" aria-hidden="true">${esc(Array.from(s.name.trim())[0])}</span><span class="who"><b>${esc(s.name)}</b><small>${esc(slotsSummary(s, t)) || 'אין שעה קבועה'}</small></span>
-      <span class="meta">${m(s.price)}<small>${payLabel(s.defaultPay)}</small></span></button>`;
+      <span class="meta">${m(s.price)}<small>${payLabel(s.defaultPay)}</small></span>${icon('left')}</button>`;
   html += active.map(row).join('') || `<p class="muted empty">עוד אין תלמידים</p>`;
   if (archived.length) {
-    html += `<button class="link archived-toggle" data-act="toggle-archived">${S.showArchived ? '▴' : '▾'} הפסיקו ללמוד (${archived.length})</button>`;
+    html += `<button class="link archived-toggle" data-act="toggle-archived" aria-expanded="${S.showArchived}">${icon('down')} הפסיקו ללמוד (${archived.length})</button>`;
     if (S.showArchived) html += archived.map(row).join('');
   }
   return html;
@@ -539,20 +575,20 @@ function renderStudentEdit() {
     .map((s, i) => ({ s, i }))
     .filter(({ s }) => !s.to || s.to > t)
     .sort((a, b) => a.s.weekday - b.s.weekday || a.s.time.localeCompare(b.s.time));
-  let html = `<header class="bar"><button class="nav" data-act="student-back" aria-label="חזרה">→</button>
+  let html = `<header class="bar"><button class="nav" data-act="student-back" aria-label="חזרה">${icon('right')}</button>
     <div class="title"><h1>${d.id ? esc(d.name || 'תלמיד') : 'תלמיד חדש'}</h1></div></header>
   <div class="form">
     <label class="field"><span>שם</span><input data-field="name" value="${esc(d.name)}" autocomplete="off"></label>
     <label class="field"><span>מחיר לשיעור (₪)</span><input data-field="price" type="number" inputmode="numeric" min="0" value="${esc(d.price)}"></label>
     <div class="field"><span>אופן תשלום רגיל</span>
       <div class="seg">
-        <button data-act="draft-pay" data-pay="cash" class="${d.defaultPay === 'cash' ? 'sel' : ''}">מזומן</button>
-        <button data-act="draft-pay" data-pay="month" class="${d.defaultPay === 'month' ? 'sel' : ''}">סוף חודש</button>
+        <button data-act="draft-pay" aria-pressed="${d.defaultPay === 'cash'}" data-pay="cash" class="${d.defaultPay === 'cash' ? 'sel' : ''}">מזומן</button>
+        <button data-act="draft-pay" aria-pressed="${d.defaultPay === 'month'}" data-pay="month" class="${d.defaultPay === 'month' ? 'sel' : ''}">סוף חודש</button>
       </div>
     </div>
     <div class="field"><span>שעות קבועות</span>
       ${slots.map(({ s, i }) => `<div class="slot-row"><span>${DAYS[s.weekday]} ${num(s.time)}</span>
-        <button class="icon" data-act="slot-remove" data-i="${i}" aria-label="הסרה">✕</button></div>`).join('') || '<p class="muted small">אין עדיין</p>'}
+        <button class="icon" data-act="slot-remove" data-i="${i}" aria-label="הסרה">${icon('close')}</button></div>`).join('') || '<p class="muted small">אין עדיין</p>'}
       <div class="slot-add">
         <select data-field="newSlot.weekday">${DAYS.map((name, i) => `<option value="${i}" ${d.newSlot.weekday === i ? 'selected' : ''}>${name}</option>`).join('')}</select>
         <input type="time" data-field="newSlot.time" value="${esc(d.newSlot.time)}" step="300">
@@ -574,7 +610,7 @@ function renderStudentEdit() {
 function renderSettings() {
   const u = S.user;
   const counts = `${S.data.students.length} תלמידים · ${S.data.lessons.length} שיעורים`;
-  let html = `<header class="bar"><button class="nav" data-act="settings-back" aria-label="חזרה">→</button>
+  let html = `<header class="bar"><button class="nav" data-act="settings-back" aria-label="חזרה">${icon('right')}</button>
     <div class="title"><h1>הגדרות וגיבוי</h1></div></header><div class="form">`;
   if (S.backend.mode === 'cloud') {
     html += `<div class="field"><span>מחובר/ת בתור</span><p>${esc(u?.displayName || '')} ${u?.email ? `<bdi>${esc(u.email)}</bdi>` : ''}</p></div>
@@ -584,7 +620,7 @@ function renderSettings() {
   }
   html += `<p class="muted small">${counts}</p>
     <button class="secondary wide" data-act="export">הורדת קובץ גיבוי</button>
-    <label class="secondary wide filebtn">שחזור מקובץ גיבוי<input type="file" accept="application/json,.json" data-act-change="import" hidden></label>`;
+    <label class="secondary wide filebtn">שחזור מקובץ גיבוי<input type="file" accept="application/json,.json" data-act-change="import"></label>`;
   if (S.backend.mode === 'cloud') html += `<button class="danger wide" data-act="signout">יציאה מהחשבון</button>`;
   return html + `</div>`;
 }
@@ -609,23 +645,22 @@ function renderSheet() {
     const l = e.lesson;
     const title = `${esc(e.student.name)} · ${dayLabel(e.kind === 'movedAway' ? l.date : e.date)} ${num(e.kind === 'movedAway' ? l.time : e.time)}`;
     const target = e.kind === 'movedAway' ? { ...e, kind: 'lesson', date: l.date, time: l.time } : e;
-    const btns = [];
+    const btns = ['<button class="secondary" data-act="sheet-move">שינוי מועד השיעור</button>'];
     const held = l?.status === 'held';
     const hasQuickActions = e.kind !== 'movedAway' && (!l || l.status === 'scheduled');
     for (const pay of ['cash', 'month']) {
       if (held && l.pay === pay) continue;
       if (hasQuickActions && pay === defaultPay(e.student)) continue;
-      btns.push(`<button class="paybtn ${pay}" data-act="sheet-mark" data-pay="${pay}">${held ? `שינוי ל${payLabel(pay)}` : `הגיע/ה · ${payLabel(pay)}`}</button>`);
+      btns.push(`<button class="paybtn ${pay}" data-act="sheet-mark" data-pay="${pay}">${held ? `שינוי ל${payLabel(pay)}` : `הגיע · ${payLabel(pay)}`}</button>`);
     }
     if (!hasQuickActions) {
       btns.push(`<button class="secondary" data-act="sheet-absent">${l.status === 'absent' ? 'עריכת פרטי הביטול' : 'ביטול שיעור'}</button>`);
     }
-    btns.push(`<button class="secondary" data-act="sheet-move">שינוי מועד השיעור</button>`);
     if (l && isMoved(l)) btns.push(`<button class="secondary" data-act="sheet-move-back">החזרת השיעור ליום ${dayLabel(l.slotDate)} בשעה ${num(l.slotTime)}</button>`);
     if (l && (l.status === 'held' || l.status === 'absent')) btns.push(`<button class="secondary" data-act="sheet-clear">ביטול הסימון</button>`);
     if (l && !l.slotDate) btns.push(`<button class="danger" data-act="sheet-delete">מחיקת השיעור</button>`);
     sh.target = target;
-    body = `<h3>${title}</h3><div class="sheet-actions">${btns.join('')}</div>`;
+    body = `<h3>${title}</h3>${cancellationNote(l)}<div class="sheet-actions">${btns.join('')}</div>`;
   } else if (sh.type === 'move') {
     const e = sh.target;
     const start = weekStart(e.date);
@@ -648,21 +683,25 @@ function renderSheet() {
       </div>
       <button class="primary wide" data-act="move-save">שמירה</button>`;
   } else if (sh.type === 'absent') {
-    const quick = NOTICE_PICKS.map(([label, amount, unit]) =>
-      `<button data-act="absent-quick" data-amount="${amount}" data-unit="${unit}">${label}</button>`).join('');
-    body = `<h3>${esc(sh.target.student.name)}: בוטל</h3>
-      <p class="sub">כמה זמן מראש הודיע/ה? ביטול שעה או פחות לפני השיעור, כולל ביטול בלי הודעה מראש, יחויב במחיר השיעור בסוף החודש.</p>
-      <div class="quick">${quick}</div>
-      <div class="row2">
-        <label class="field"><span>כמה</span><input type="number" inputmode="decimal" min="0" step="any" data-sheet="amount" value="${esc(sh.amount)}"></label>
-        <div class="field"><span>יחידה</span><div class="seg">
-          <button data-act="absent-unit" data-unit="hours" class="${sh.unit === 'hours' ? 'sel' : ''}">שעות</button>
-          <button data-act="absent-unit" data-unit="days" class="${sh.unit === 'days' ? 'sel' : ''}">ימים</button>
-        </div></div>
-      </div>
-      <div class="pair">
-        <button class="big primary" data-act="absent-save">שמירה<small>עם הזמן שמולא</small></button>
-        <button class="big" data-act="absent-skip">ביטול בלי פירוט<small>ללא חיוב</small></button>
+    const { student, lesson, date, time } = sh.target;
+    const selected = NOTICE_PICKS.findIndex(p => p.amount === sh.notice?.amount && p.unit === sh.notice?.unit);
+    const quick = NOTICE_PICKS.map((pick, i) =>
+      `<button data-act="absent-notice" data-index="${i}" aria-pressed="${selected === i}">${noticeLabel(pick)}</button>`).join('');
+    const legacy = sh.notice && selected < 0
+      ? `<button class="link" data-act="absent-notice" aria-label="הסרת זמן ההודעה הקודם">${esc(noticeLabel(sh.notice))} ${icon('close')}</button>` : '';
+    body = `<h3>${lesson?.status === 'absent' ? 'עריכת ביטול' : 'ביטול שיעור'}</h3>
+      <p class="sub">${esc(student.name)} · ${dayLabel(date)} · ${num(time)}</p>
+      ${lesson?.status === 'absent' ? `<p class="muted small">הביטול נשמר ${isBillable(lesson) ? 'עם חיוב' : 'ללא חיוב'}</p>` : ''}
+      <fieldset class="notice-time">
+        <legend>כמה זמן מראש נמסרה הודעה?</legend>
+        <div class="quick">${quick}</div>${legacy}
+      </fieldset>
+      <label class="field"><span>הערה לביטול (לא חובה)</span>
+        <textarea rows="3" data-sheet="note" placeholder="סיבת הביטול או פרטים נוספים">${esc(sh.note)}</textarea>
+      </label>
+      <div class="charge-choice">
+        <button class="primary" data-act="absent-charge">ביטול עם חיוב<small>${m(lesson?.price ?? student.price)} בסוף החודש</small></button>
+        <button class="secondary" data-act="absent-free">ביטול ללא חיוב<small>${m(0)}</small></button>
       </div>`;
   } else if (sh.type === 'extra') {
     const students = activeStudents();
@@ -677,7 +716,7 @@ function renderSheet() {
       <button class="primary wide" data-act="extra-save" ${students.length ? '' : 'disabled'}>הוספה</button>`;
   }
   return `<div class="scrim" data-act="sheet-close"></div>
-    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-heading"><button class="sheet-x" data-act="sheet-close" aria-label="סגירה">✕</button>${body.replace('<h3>', '<h3 id="sheet-heading">')}</div>`;
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-heading"><button class="sheet-x" data-act="sheet-close" aria-label="סגירה">${icon('close')}</button>${body.replace('<h3>', '<h3 id="sheet-heading">')}</div>`;
 }
 
 const TABS = [
@@ -686,6 +725,101 @@ const TABS = [
   ['income', 'הכנסות'],
   ['students', 'תלמידים'],
 ];
+
+function navigation() {
+  const tab = S.view === 'student' ? 'students' : S.view === 'settings' ? S.settingsFrom : S.view;
+  const add = {
+    week: ['extra-open', 'שיעור נוסף'],
+    month: ['extra-open', 'שיעור נוסף'],
+    income: ['income-open', 'הכנסה נוספת'],
+    students: ['student-new', 'הוספת תלמיד'],
+  }[S.view];
+  const middle = add?.[0] === 'extra-open' && !S.data.students.some(s => !s.archivedAt) ? ['student-new', 'הוספת תלמיד'] : add;
+  const plus = middle ? `<button class="quick-add" data-act="${middle[0]}" aria-label="${middle[1]}" title="${middle[1]}">${icon('plus')}</button>` : '';
+  return TABS.map(([id, label], i) => `${i === 2 ? plus : ''}<button data-act="tab" data-tab="${id}" ${tab === id ? 'class="on" aria-current="page"' : ''}>${icon(id)}${label}</button>`).join('');
+}
+
+// Keep unchanged regions mounted. Sync notifications should not interrupt
+// typing, replay an entrance or reset a scrollable sheet.
+const markup = new WeakMap();
+function update(el, html) {
+  if (markup.get(el) === html) return false;
+  el.innerHTML = html;
+  markup.set(el, html);
+  return true;
+}
+
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function enter(el, delay = 0, distance = 12, duration = 560) {
+  if (!el || reducedMotion.matches) return;
+  el.animate([{ transform: `translateY(${distance}px)`, opacity: 0.4 }, { transform: 'none', opacity: 1 }],
+    { duration, delay, easing: 'cubic-bezier(.16,.84,.23,1)', fill: 'backwards' });
+}
+
+function renderToast() {
+  const region = root.querySelector('#notice');
+  if (!region) return;
+  const text = S.toast ? `<div class="toast"><span>${esc(S.toast.text)}</span>${S.toast.undo ? `<button data-act="undo">${icon('undo')} ביטול</button>` : ''}</div>` : '';
+  if (update(region, text)) enter(region.firstElementChild, 0, 16, 240);
+}
+
+function renderMain(main) {
+  const screens = { week: renderWeek, month: renderMonth, income: renderIncome, students: renderStudents, student: renderStudentEdit, settings: renderSettings };
+  const page = S.view === 'week' ? `week:${S.day}:${S.fullWeek}` : S.view;
+  const changed = main.dataset.page !== page;
+  const html = screens[S.view]();
+  if (!changed && markup.get(main) === html) return;
+
+  const y = changed ? 0 : window.scrollY;
+  const oldRows = new Map();
+  if (!changed && !reducedMotion.matches) {
+    for (const row of main.querySelectorAll('.session')) {
+      oldRows.set(row.dataset.row, { height: row.querySelector('.entry').offsetHeight, type: row.className });
+    }
+  }
+  const checkedSteps = new Set([...main.querySelectorAll('.bill-step[aria-pressed=true]')].map(btn =>
+    btn.dataset.act + btn.dataset.id));
+  const extrasOpen = main.querySelector('.extras')?.open;
+  main.dataset.page = page;
+  main.className = S.view;
+  update(main, html);
+  if (!changed && extrasOpen) main.querySelector('.extras').open = true;
+  window.scrollTo(0, y);
+
+  if (reducedMotion.matches) return;
+  if (changed) {
+    const rows = main.querySelectorAll('.session, .srow, .bill, .form, .first-lesson, .cards');
+    [...rows].slice(0, 10).forEach((row, i) => enter(row, Math.min(i, 5) * 62, 12, 680));
+    main.querySelectorAll('.bar-fill').forEach((bar, i) =>
+      bar.animate([{ transform: 'scaleY(.04)' }, { transform: 'scaleY(1)' }],
+        { duration: 620, delay: i * 32, easing: 'ease-out', fill: 'backwards' }));
+    return;
+  }
+  // Let the rail and the rows below follow one change in height. On undo
+  // the returning controls are revealed only as space becomes available.
+  for (const row of main.querySelectorAll('.session')) {
+    const previous = oldRows.get(row.dataset.row);
+    const entry = row.querySelector('.entry');
+    if (!previous) {
+      enter(entry, 0, 6, 240);
+      continue;
+    }
+    if (previous.type === row.className) continue;
+    const height = entry.offsetHeight;
+    if (height !== previous.height) {
+      entry.animate([previous.height, height].map(h => ({ height: h + 'px', overflow: 'clip' })),
+        { duration: 270, easing: 'cubic-bezier(.2,.8,.25,1)' });
+    }
+    row.querySelector('.rail path')?.animate([{ strokeDasharray: '30', strokeDashoffset: 30 },
+      { strokeDasharray: '30', strokeDashoffset: 0 }], { duration: 300, easing: 'ease-out' });
+  }
+  for (const btn of main.querySelectorAll('.bill-step[aria-pressed=true]')) {
+    if (!checkedSteps.has(btn.dataset.act + btn.dataset.id)) {
+      btn.querySelector('.step-dot').animate([{ transform: 'scale(.7)' }, { transform: 'none' }],
+        { duration: 200, easing: 'ease-out' });
+    }
+  }
+}
 
 function render() {
   if (S.user === undefined || (S.user && !S.loaded)) {
@@ -696,19 +830,54 @@ function render() {
     root.innerHTML = renderSignIn();
     return;
   }
-  const screens = { week: renderWeek, month: renderMonth, income: renderIncome, students: renderStudents, student: renderStudentEdit, settings: renderSettings };
-  const tab = S.view === 'student' || S.view === 'settings' ? 'students' : S.view;
-  const scrollY = window.scrollY;
-  root.innerHTML = `<header class="mast"><div class="mast-inner">${brand()}
-    <nav class="tabs" aria-label="ניווט ראשי">${TABS.map(([id, label]) => `<button data-act="tab" data-tab="${id}" ${tab === id ? 'class="on" aria-current="page"' : ''}>${icon(id)}${label}</button>`).join('')}</nav>
-    ${statusLine()}</div></header><main>${screens[S.view]()}</main>
-    ${renderSheet()}
-    ${S.toast ? `<div class="toast" role="status"><span>${esc(S.toast.text)}</span>${S.toast.undo ? '<button data-act="undo">ביטול</button>' : ''}</div>` : ''}`;
-  window.scrollTo(0, scrollY);
+  if (!root.querySelector('#screen')) {
+    root.innerHTML = `<header class="mast"><div class="mast-inner">${brand()}
+      <nav class="tabs" aria-label="ניווט ראשי"></nav>
+      <div class="sync"></div>
+      <button class="settings-btn" data-act="settings" aria-label="הגדרות וגיבוי">${icon('settings')}</button>
+    </div></header><main id="screen"></main><div id="overlay"></div><div id="notice" role="status"></div>`;
+  }
+  const main = root.querySelector('main');
+  const overlay = root.querySelector('#overlay');
+  const mast = root.querySelector('.mast');
+  const focused = document.activeElement;
+  const wasOpen = !!overlay.firstChild;
+  const sameScreen = main.className === S.view;
+  update(root.querySelector('.tabs'), navigation());
+  update(root.querySelector('.sync'), statusLine());
+  root.querySelector('.settings-btn').hidden = ['settings', 'student'].includes(S.view);
+  renderMain(main);
+  mast.inert = main.inert = !!S.sheet;
+  const sheetType = S.sheet?.type ?? '';
+  const sheetChanged = overlay.dataset.type !== sheetType;
+  overlay.dataset.type = sheetType;
+  const scroll = overlay.querySelector('.sheet')?.scrollTop ?? 0;
+  if (update(overlay, renderSheet()) && S.sheet) {
+    const sheet = overlay.querySelector('.sheet');
+    if (sheetChanged) {
+      enter(sheet, 0, 32, 320);
+      sheet.querySelector('.sheet-x').focus({ preventScroll: true });
+    } else sheet.scrollTop = scroll;
+  }
+  renderToast();
+  if (wasOpen && !S.sheet) {
+    sheetOpener?.focus({ preventScroll: true });
+    sheetOpener = null;
+  } else if (!wasOpen && S.sheet) {
+    sheetOpener = focused;
+  } else if (sameScreen && !focused.isConnected && focused.matches('button[data-act]')) {
+    const replacement = [...root.querySelectorAll('button[data-act]')].find(btn =>
+      Object.keys(focused.dataset).every(key => btn.dataset[key] === focused.dataset[key]));
+    replacement?.focus({ preventScroll: true });
+  }
 }
+
+let sheetOpener;
 
 // Data can change under an open form (sync); don't redraw it while she is typing.
 function renderIfIdle() {
+  const sync = root.querySelector('.sync');
+  if (sync) update(sync, statusLine());
   const focused = document.activeElement;
   const typing =
     S.view === 'student' ||
@@ -726,9 +895,17 @@ const actions = {
     S.draft = null;
     window.scrollTo(0, 0);
   },
-  'week-prev': () => (S.week = addDays(S.week, -7)),
-  'week-next': () => (S.week = addDays(S.week, 7)),
-  'week-today': () => (S.week = weekStart(today())),
+  day: (el) => {
+    S.day = el.dataset.date;
+    S.fullWeek = false;
+  },
+  'all-days': () => (S.fullWeek = !S.fullWeek),
+  'week-prev': () => (S.day = addDays(S.day, -7)),
+  'week-next': () => (S.day = addDays(S.day, 7)),
+  'week-today': () => {
+    S.day = today();
+    S.fullWeek = false;
+  },
   'bill-prev': () => (S.billMonth = addMonths(S.billMonth, -1)),
   'bill-next': () => (S.billMonth = addMonths(S.billMonth, 1)),
   'income-prev': () => (S.incomeMonth = addMonths(S.incomeMonth, -1)),
@@ -750,24 +927,11 @@ const actions = {
     markHeld(t, el.dataset.pay);
   },
   'sheet-absent': () => openCancellation(S.sheet.target),
-  'absent-unit': (el) => (S.sheet.unit = el.dataset.unit),
-  'absent-save': () => {
-    const amount = Number(S.sheet.amount);
-    if (!S.sheet.amount || !Number.isFinite(amount) || amount < 0) return showToast('צריך למלא כמה שעות או ימים');
-    const { target, unit } = S.sheet;
-    S.sheet = null;
-    markAbsent(target, { amount, unit });
+  'absent-notice': (el) => {
+    S.sheet.notice = el.getAttribute('aria-pressed') === 'false' ? NOTICE_PICKS[el.dataset.index] : null;
   },
-  'absent-quick': (el) => {
-    const t = S.sheet.target;
-    S.sheet = null;
-    markAbsent(t, { amount: Number(el.dataset.amount), unit: el.dataset.unit });
-  },
-  'absent-skip': () => {
-    const t = S.sheet.target;
-    S.sheet = null;
-    markAbsent(t, null);
-  },
+  'absent-charge': () => markAbsent(true),
+  'absent-free': () => markAbsent(false),
   'sheet-clear': () => {
     const t = S.sheet.target;
     S.sheet = null;
@@ -795,14 +959,15 @@ const actions = {
     moveLesson(target, date, time);
   },
   'extra-open': () => {
-    const t = today();
-    const date = weekStart(t) === S.week ? t : S.week;
-    S.sheet = { type: 'extra', studentId: activeStudents()[0]?.id, date, time: '16:00' };
+    const first = activeStudents()[0];
+    if (!first) return openStudent(null);
+    S.sheet = { type: 'extra', studentId: first.id, date: S.day, time: '16:00' };
   },
   'extra-save': () => {
     const { studentId, date, time } = S.sheet;
     if (!studentId || !date || !time) return;
     S.sheet = null;
+    S.view = 'week';
     addExtra(studentId, date, time);
   },
 
@@ -811,6 +976,7 @@ const actions = {
     if (S.expanded.has(id)) S.expanded.delete(id);
     else S.expanded.add(id);
   },
+  'bill-request': (el) => toggleBill(el.dataset.id, 'requestSent'),
   'bill-paid': (el) => toggleBill(el.dataset.id, 'paid'),
   'bill-receipt': (el) => toggleBill(el.dataset.id, 'receipt'),
   'bill-ack': (el) => confirmPaidAmount(el.dataset.id),
@@ -834,8 +1000,15 @@ const actions = {
   },
   'toggle-archived': () => (S.showArchived = !S.showArchived),
 
-  settings: () => (S.view = 'settings'),
-  'settings-back': () => (S.view = 'students'),
+  'income-open': () => {
+    root.querySelector('.extras').open = true;
+    root.querySelector('[data-extra="amount"]').focus();
+  },
+  settings: () => {
+    S.settingsFrom = S.view;
+    S.view = 'settings';
+  },
+  'settings-back': () => (S.view = S.settingsFrom),
   export: exportBackup,
   signin: async () => {
     S.signInError = null;
@@ -859,6 +1032,13 @@ const actions = {
     u?.();
   },
 };
+
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && S.sheet) {
+    S.sheet = null;
+    render();
+  }
+});
 
 root.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-act]');
@@ -928,7 +1108,7 @@ async function start() {
   let lastDay = today();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || today() === lastDay) return;
-    if (S.week === weekStart(lastDay)) S.week = weekStart(today());
+    if (S.day === lastDay) S.day = today();
     lastDay = today();
     renderIfIdle();
   });
