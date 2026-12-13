@@ -368,6 +368,7 @@ function renderWeek() {
   const timeline = shown.map(({ date, entries, count, next }) => {
     let upcoming = 0;
     const rows = entries.map(e => {
+      if (!S.fullWeek) return renderEntry(e, e === next ? 'daily-next' : '');
       const color = e === next ? 'next' : (upcoming % 2 ? 'aqua' : 'lavender');
       if (e !== next && e.kind !== 'movedAway' && (!e.lesson || e.lesson.status === 'scheduled')) upcoming++;
       return renderEntry(e, color);
@@ -440,6 +441,10 @@ function renderEntry(e, color) {
         </div>
       </div>`
     : `<button class="entry line" data-act="entry-menu" ${attrs}>${who}${chip}</button>`;
+  if (!S.fullWeek && !moved) {
+    const period = e.time < '12:00' ? 'morning' : 'afternoon';
+    type = type ? `${period} ${type}` : period;
+  }
   return `<article class="session ${type}" data-row="${esc(key)}">
     <span class="time">${num(e.time)}</span><span class="rail">${marker}</span>${ticket}
   </article>`;
