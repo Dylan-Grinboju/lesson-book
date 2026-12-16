@@ -5,5 +5,35 @@ service cloud.firestore {
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+    // Older clients can still edit their notebook, but never overwrite a snapshot.
+    match /snapshots/{uid}/entries/{entry} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function validCopy() {
+        return owner() && request.resource.data.created == request.time
+          && request.resource.data.kind in ['daily', 'monthly', 'safety'];
+      }
+      function oldEnough() {
+        let kind = resource.data.kind;
+        let days = kind == 'monthly' ? 300 : (kind == 'daily' ? 28 : 1);
+        return owner() && resource.data.created + duration.value(days, 'd') <= request.time;
+      }
+      allow read: if owner();
+      allow create: if validCopy()
+        && request.resource.data.day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.hash.matches('[0-9a-f]{64}')
+        && request.resource.data.count is int
+        && request.resource.data.count >= 1 && request.resource.data.count <= 10;
+      allow delete: if oldEnough();
+
+      match /parts/{part} {
+        allow read: if owner();
+        allow create: if validCopy() && part.matches('[0-9]')
+          && request.resource.data.bytes is bytes
+          && request.resource.data.bytes.size() <= 786432;
+        allow delete: if oldEnough();
+      }
+    }
   }
 }

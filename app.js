@@ -1,5 +1,6 @@
 import { firebaseConfig } from './firebase-config.js';
 import { localBackend, cloudBackend, COLLECTIONS } from './store.js';
+import { changes, RESTORE_LIMIT } from './snapshots.js';
 import {
   DAYS, DAYS_SHORT, toISO, addDays, weekday, weekStart, monthOf, addMonths, shortDate, monthLabel,
   defaultBillMonth, money, monthExtras, noticeLabel, cancelledLesson, isBillable, moveLabel,
@@ -14,6 +15,7 @@ const S = {
   backend: null,
   user: undefined, // undefined = still checking, null = signed out
   status: { state: 'pending' },
+  backup: {},
   data: { students: [], lessons: [], bills: [], extraIncome: [] },
   extraDraft: { note: '', amount: '' },
   loaded: false,
@@ -269,6 +271,106 @@ function deleteStudent() {
 
 // ---------- backup ----------
 
+function snapshotDate(entry) {
+  return entry.created.toDate().toLocaleString('he-IL', { dateStyle: 'medium', timeStyle: 'medium' });
+}
+
+async function dailyBackup() {
+  const b = S.backup;
+  const day = today();
+  if (!S.loaded || S.status.state !== 'synced' || b.busy || b.saving || b.attempt === day ||
+      !COLLECTIONS.some(c => S.data[c].length)) return;
+  b.attempt = day;
+  b.saving = true;
+  b.failed = false;
+  try {
+    b.latest = await S.backend.snapshots.save(day, S.data);
+    b.history = null;
+  } catch {
+    b.failed = true;
+  } finally {
+    b.saving = false;
+    if (b === S.backup) renderIfIdle();
+  }
+}
+
+async function openHistory() {
+  const b = S.backup;
+  b.message = '';
+  b.loading = true;
+  render();
+  try {
+    b.history = await S.backend.snapshots.list();
+    b.selected = b.history[0]?.id;
+  } catch {
+    b.message = 'לא ניתן לטעון את הגיבויים. בדקו את החיבור ונסו שוב.';
+  } finally {
+    b.loading = false;
+  }
+}
+
+async function rollback() {
+  const b = S.backup;
+  const entry = b.history?.find(m => m.id === b.selected);
+  if (!entry || b.saving || b.busy || S.status.state !== 'synced') return;
+  b.busy = true;
+  b.message = 'בודק את הגיבוי…';
+  render();
+  try {
+    const target = await S.backend.snapshots.load(entry);
+    if (b !== S.backup || S.status.state !== 'synced') throw new Error();
+    const current = S.data;
+    const diff = changes(current, target);
+    if (!diff.length) {
+      b.message = 'היומן כבר תואם לגיבוי הזה.';
+      return;
+    }
+    const additions = diff.filter(d => !d.before).length;
+    const removals = diff.filter(d => !d.after).length;
+    const large = diff.length > RESTORE_LIMIT ? '\nהשחזור יבוצע בשלבים. יש לחזור לאותו גיבוי ביום הבא כדי להמשיך.' : '';
+    b.message = '';
+    if (!confirm(`להחזיר את היומן למצבו בתאריך ${snapshotDate(entry)}?\n` +
+      `רשומות שיתווספו: ${additions} · שיתעדכנו: ${diff.length - additions - removals} · שיימחקו: ${removals}\n` +
+      'שינויים מאוחרים יותר יבוטלו. יישמר גיבוי לפני השחזור. סגרו את היומן במכשירים אחרים והשאירו מסך זה פתוח.' + large)) return;
+    S.toast = null;
+    b.message = 'שומר גיבוי לפני השחזור…';
+    render();
+    await S.backend.snapshots.restore(today(), current, diff, n => {
+      b.message = `שוחזרו ${n} מתוך ${diff.length} רשומות…`;
+      if (b === S.backup) render();
+    });
+    b.message = diff.length > RESTORE_LIMIT
+      ? 'השחזור חלקי. למחרת בחרו שוב באותו גיבוי כדי להמשיך.'
+      : 'השחזור הושלם. הגיבוי מלפני השחזור זמין ברשימה.';
+  } catch {
+    b.message = 'השחזור לא הושלם. ייתכן שחלק מהשינויים נשמרו. בדקו את הסנכרון ובחרו שוב בגיבוי להמשך.';
+  } finally {
+    b.busy = false;
+    b.history = null;
+  }
+}
+
+function snapshotControls() {
+  const b = S.backup;
+  const synced = S.status.state === 'synced';
+  const status = b.saving ? 'שומר גיבוי…' : b.failed ? 'הגיבוי האוטומטי נכשל.' :
+    b.latest ? `גיבוי יומי אחרון: <bdi>${snapshotDate(b.latest)}</bdi>` :
+    synced ? 'הגיבוי יישמר כשיהיו רשומות ביומן.' : 'ממתין לסנכרון עם הענן';
+  const labels = { daily: 'יומי', monthly: 'חודשי', safety: 'לפני שחזור' };
+  let html = `<div class="field"><strong>גיבויים אוטומטיים</strong>
+    <p class="muted small">גיבוי נשמר בפתיחה הראשונה בכל יום לאחר הסנכרון. נשמרים עד 30 גיבויים יומיים ו־12 חודשיים.</p>
+    <p class="small" role="status">${status}</p></div>`;
+  if (b.message) html += `<p role="status">${esc(b.message)}</p>`;
+  if (b.busy) return html;
+  if (b.failed && synced) html += '<button class="secondary wide" data-act="retry-backup">ניסיון גיבוי נוסף</button>';
+  if (!b.history) return html + `<button class="secondary wide" data-act="history" ${!synced || b.loading || b.saving ? 'disabled' : ''}>
+    ${b.loading ? 'טוען…' : 'שחזור לפי תאריך'}</button>`;
+  if (!b.history.length) return html + '<p class="muted small">אין עדיין גיבויים בענן.</p>';
+  return html + `<label class="field"><span>בחירת גיבוי</span><select data-snapshot>
+    ${b.history.map(m => `<option value="${esc(m.id)}" ${m.id === b.selected ? 'selected' : ''}>${snapshotDate(m)} · ${labels[m.kind]}</option>`).join('')}
+    </select></label><button class="secondary wide" data-act="rollback" ${!synced || b.saving ? 'disabled' : ''}>בדיקת שינויים לפני שחזור</button>`;
+}
+
 function exportBackup() {
   const payload = { app: 'lesson-book', version: 1, exportedAt: new Date().toISOString(), ...S.data };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -280,16 +382,41 @@ function exportBackup() {
 }
 
 async function importBackup(file) {
+  const b = S.backup;
+  if (b.busy || b.saving) return;
+  b.busy = true;
+  b.message = 'בודק את הקובץ…';
+  render();
   try {
     const data = JSON.parse(await file.text());
-    if (data.app !== 'lesson-book') throw new Error('not a backup');
-    const items = COLLECTIONS.flatMap((c) => (data[c] || []).map((doc) => [c, doc]));
-    const counts = COLLECTIONS.map((c) => (data[c] || []).length);
-    if (!confirm(`לשחזר ${counts[0]} תלמידים, ${counts[1]} שיעורים ו־${counts[3]} הכנסות נוספות? רשומות קיימות עם אותו מזהה יוחלפו.`)) return;
-    S.backend.putMany(items);
-    showToast('הגיבוי שוחזר');
+    if (data.app !== 'lesson-book' || data.version !== 1 || b !== S.backup) throw new Error('not a backup');
+    data.extraIncome ??= []; // older version 1 files predate extra income
+    const items = changes(S.data, data).filter(d => d.after).map(d => [d.col, d.after]);
+    if (!items.length) return showToast('הרשומות בקובץ כבר קיימות ביומן');
+    const counts = COLLECTIONS.map(c => data[c].length);
+    const staged = S.backend.mode === 'cloud' && items.length > RESTORE_LIMIT;
+    b.message = '';
+    if (!confirm(`לשחזר ${counts[0]} תלמידים, ${counts[1]} שיעורים, ${counts[2]} חיובים ו־${counts[3]} הכנסות נוספות? רשומות קיימות עם אותו מזהה יוחלפו.` +
+      (staged ? '\nהשחזור יבוצע בשלבים. בחרו שוב באותו קובץ למחרת כדי להמשיך.' : ''))) return;
+    b.message = 'משחזר מהקובץ…';
+    render();
+    if (S.backend.mode === 'cloud') {
+      if (S.status.state !== 'synced') throw new Error();
+      await S.backend.snapshots.preserve(today(), S.data);
+      if (b !== S.backup) return;
+      b.history = null;
+    }
+    await S.backend.putMany(staged ? items.slice(0, RESTORE_LIMIT) : items);
+    if (b === S.backup) showToast(staged ? 'שחזור חלקי. בחרו שוב באותו קובץ למחרת.' : 'הגיבוי שוחזר');
   } catch {
-    showToast('הקובץ לא נראה כמו גיבוי של האפליקציה');
+    if (b === S.backup) showToast('השחזור לא הושלם. בדקו את הקובץ ואת החיבור.');
+  } finally {
+    b.busy = false;
+    b.message = '';
+    if (b === S.backup) {
+      render();
+      dailyBackup();
+    }
   }
 }
 
@@ -323,10 +450,10 @@ function brand() {
 function statusLine() {
   const s = S.status;
   if (s.state === 'local') return '<div class="status warn">מצב בדיקה: הנתונים נשמרים רק בדפדפן הזה, בלי גיבוי</div>';
-  if (s.state === 'error') return `<div class="status bad" role="alert">הגיבוי נכשל: ${esc(s.message)}</div>`;
-  if (s.state === 'pending') return '<div class="status pending">שמור בטלפון, יגובה כשיהיה אינטרנט</div>';
-  const t = s.at ? s.at.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '';
-  return `<div class="status ok" title="גיבוי אחרון ${esc(t)}">${icon('cloud')} מגובה ${t ? num(t) : ''}</div>`;
+  if (s.state === 'error') return `<div class="status bad" role="alert">הסנכרון נכשל: ${esc(s.message)}</div>`;
+  if (s.state === 'pending') return '<div class="status pending">ממתין לסנכרון עם הענן</div>';
+  if (S.backup.failed) return '<div class="status warn" role="alert">מסונכרן · הגיבוי נכשל, נסו שוב בהגדרות</div>';
+  return `<div class="status ok">${icon('cloud')} מסונכרן</div>`;
 }
 
 function header(title, period, prevAct, nextAct) {
@@ -619,13 +746,14 @@ function renderSettings() {
     <div class="title"><h1>הגדרות וגיבוי</h1></div></header><div class="form">`;
   if (S.backend.mode === 'cloud') {
     html += `<div class="field"><span>מחובר/ת בתור</span><p>${esc(u?.displayName || '')} ${u?.email ? `<bdi>${esc(u.email)}</bdi>` : ''}</p></div>
-      <p class="muted small">כל שינוי נשמר בטלפון ומגובה אוטומטית בענן של Google. אפשר להיכנס מכל טלפון או מחשב עם אותו חשבון.</p>`;
+      ${snapshotControls()}`;
   } else {
     html += `<p class="muted small">האפליקציה עדיין לא מחוברת לענן. הנתונים נשמרים רק בדפדפן הזה.</p>`;
   }
+  if (S.backup.busy) return html + '</div>';
   html += `<p class="muted small">${counts}</p>
     <button class="secondary wide" data-act="export">הורדת קובץ גיבוי</button>
-    <label class="secondary wide filebtn">שחזור מקובץ גיבוי<input type="file" accept="application/json,.json" data-act-change="import"></label>`;
+    <label class="secondary wide filebtn">שחזור מקובץ גיבוי<input type="file" accept="application/json,.json" data-act-change="import" ${S.backup.saving ? 'disabled' : ''}></label>`;
   if (S.backend.mode === 'cloud') html += `<button class="danger wide" data-act="signout">יציאה מהחשבון</button>`;
   return html + `</div>`;
 }
@@ -852,7 +980,8 @@ function render() {
   update(root.querySelector('.sync'), statusLine());
   root.querySelector('.settings-btn').hidden = ['settings', 'student'].includes(S.view);
   renderMain(main);
-  mast.inert = main.inert = !!S.sheet;
+  mast.inert = !!S.sheet || !!S.backup.busy;
+  main.inert = !!S.sheet;
   const sheetType = S.sheet?.type ?? '';
   const sheetChanged = overlay.dataset.type !== sheetType;
   overlay.dataset.type = sheetType;
@@ -1015,6 +1144,9 @@ const actions = {
   },
   'settings-back': () => (S.view = S.settingsFrom),
   export: exportBackup,
+  history: openHistory,
+  rollback,
+  'retry-backup': () => { S.backup.attempt = null; return dailyBackup(); },
   signin: async () => {
     S.signInError = null;
     try {
@@ -1047,7 +1179,7 @@ document.addEventListener('keydown', (ev) => {
 
 root.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-act]');
-  if (!el || el.disabled) return;
+  if (!el || el.disabled || S.backup.busy) return;
   const fn = actions[el.dataset.act];
   if (!fn) return;
   ev.preventDefault();
@@ -1072,6 +1204,7 @@ root.addEventListener('input', (ev) => {
 
 root.addEventListener('change', (ev) => {
   const el = ev.target;
+  if (el.hasAttribute('data-snapshot')) S.backup.selected = el.value;
   if (el.dataset.actChange === 'import' && el.files[0]) importBackup(el.files[0]);
   if (el.tagName === 'SELECT') el.dispatchEvent(new Event('input', { bubbles: true }));
 });
@@ -1089,6 +1222,7 @@ async function start() {
   }
   S.backend.onStatus((s) => {
     S.status = s;
+    if (s.state === 'synced') dailyBackup();
     if (S.loaded) renderIfIdle();
   });
   let unsub = null;
@@ -1097,6 +1231,9 @@ async function start() {
     unsub = null;
     S.user = user || null;
     S.loaded = false;
+    S.backup = {};
+    S.toast = S.sheet = S.draft = null;
+    S.view = 'week';
     if (user) {
       unsub = S.backend.subscribe(user.uid, (data) => {
         S.data = data;
@@ -1115,6 +1252,7 @@ async function start() {
     if (document.visibilityState !== 'visible' || today() === lastDay) return;
     if (S.day === lastDay) S.day = today();
     lastDay = today();
+    dailyBackup();
     renderIfIdle();
   });
 }
