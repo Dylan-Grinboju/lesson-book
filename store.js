@@ -1,12 +1,13 @@
 // Two interchangeable backends with the same shape:
 //   onUser(cb)          -> cb(user | null); the local backend always reports a local "user"
-//   subscribe(uid, cb)  -> cb({ students, lessons, bills }) on every change
+//   subscribe(uid, cb)  -> cb({ students, lessons, bills, extraIncome }) on every change
 //   onStatus(cb)        -> cb({ state: 'local' | 'synced' | 'pending' | 'error', at?, message? })
 //   put(col, doc), del(col, id), putMany([[col, doc], ...])
 // The cloud backend keeps an offline copy on the phone (Firestore persistent cache), so writes
 // work without internet and are uploaded when the connection returns.
 
-export const COLLECTIONS = ['students', 'lessons', 'bills', 'extraIncome'];
+import { snapshotStore, COLLECTIONS } from './snapshots.js';
+export { COLLECTIONS };
 const FIREBASE_VERSION = '13.4.0';
 
 // Firestore rejects `undefined` fields; JSON round-trip drops them.
@@ -75,11 +76,15 @@ export async function cloudBackend(config) {
   const db = fs.initializeFirestore(app, {
     localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }),
   });
+  return firestoreBackend(fs, db, authMod, auth);
+}
 
+export function firestoreBackend(fs, db, authMod, auth) {
   let uid = null;
   let unsubs = [];
   const statusSubs = new Set();
-  const meta = {};
+  let meta = {};
+  let pending = 0;
   let status = { state: 'pending' };
   let lastError = null;
 
@@ -91,11 +96,29 @@ export async function cloudBackend(config) {
     if (lastError) return setStatus({ state: 'error', message: lastError });
     const values = Object.values(meta);
     if (values.length < COLLECTIONS.length) return setStatus({ state: 'pending' });
-    // No pending writes means everything on the phone is already in the cloud,
-    // even when this snapshot came from the offline cache.
-    if (values.some((m) => m.pending)) setStatus({ state: 'pending' });
+    if (pending || values.some((m) => m.pending || m.cache)) setStatus({ state: 'pending' });
     else if (status.state !== 'synced') setStatus({ state: 'synced', at: new Date() });
   };
+
+  // A pending deletion can disappear from the query before the server
+  // acknowledges it. Track write promises as well as listener metadata.
+  async function write(operation) {
+    const session = meta;
+    pending++;
+    lastError = null;
+    recompute();
+    try {
+      await operation();
+    } catch (err) {
+      if (session === meta) fail(err);
+      throw err;
+    } finally {
+      if (session === meta) {
+        pending--;
+        recompute();
+      }
+    }
+  }
   const fail = (err) => {
     console.error(err);
     lastError = err?.code === 'permission-denied' ? 'אין הרשאה לשמור בענן' : (err?.message || String(err));
@@ -117,43 +140,61 @@ export async function cloudBackend(config) {
     },
     subscribe(userId, cb) {
       uid = userId;
+      meta = {};
+      pending = 0;
+      lastError = null;
+      setStatus({ state: 'pending' });
+      const session = meta;
+      this.snapshots = snapshotStore(fs, db, uid, () => session === meta && auth.currentUser?.uid === userId);
       const data = {};
+      let dirty = false;
       unsubs = COLLECTIONS.map((c) =>
         fs.onSnapshot(
           fs.collection(db, 'users', uid, c),
           { includeMetadataChanges: true },
           (snap) => {
-            data[c] = snap.docs.map((d) => d.data());
+            if (session !== meta) return;
+            dirty = true;
+            data[c] = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
             meta[c] = { pending: snap.metadata.hasPendingWrites, cache: snap.metadata.fromCache };
-            if (COLLECTIONS.every((k) => data[k])) cb({ ...data });
-            recompute();
+            if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) recompute();
           },
-          fail,
+          err => { if (session === meta) fail(err); },
         ),
       );
-      return () => unsubs.forEach((u) => u());
+      unsubs.push(fs.onSnapshotsInSync(db, () => {
+        if (!dirty || session !== meta || !COLLECTIONS.every(k => data[k])) return;
+        dirty = false;
+        cb({ ...data });
+        recompute();
+      }));
+      return () => {
+        meta = {};
+        unsubs.forEach((u) => u());
+      };
     },
     onStatus(cb) {
       statusSubs.add(cb);
       cb(status);
     },
     put(col, doc) {
-      lastError = null;
-      fs.setDoc(fs.doc(db, 'users', uid, col, doc.id), clean(doc)).catch(fail);
+      write(() => fs.setDoc(fs.doc(db, 'users', uid, col, doc.id), clean(doc))).catch(() => {});
     },
     del(col, id) {
-      lastError = null;
-      fs.deleteDoc(fs.doc(db, 'users', uid, col, id)).catch(fail);
+      write(() => fs.deleteDoc(fs.doc(db, 'users', uid, col, id))).catch(() => {});
     },
     putMany(items) {
-      lastError = null;
-      for (let i = 0; i < items.length; i += 400) {
-        const batch = fs.writeBatch(db);
-        for (const [col, doc] of items.slice(i, i + 400)) {
-          batch.set(fs.doc(db, 'users', uid, col, doc.id), clean(doc));
+      const session = meta;
+      return write(async () => {
+        for (let i = 0; i < items.length; i += 400) {
+          if (session !== meta) throw new Error('Account changed');
+          const batch = fs.writeBatch(db);
+          for (const [col, doc] of items.slice(i, i + 400)) {
+            batch.set(fs.doc(db, 'users', uid, col, doc.id), clean(doc));
+          }
+          await batch.commit();
         }
-        batch.commit().catch(fail);
-      }
+      });
     },
   };
 }

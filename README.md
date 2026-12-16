@@ -18,7 +18,13 @@ Nothing is stored for a slot until it is marked. A lesson keeps the price it had
 
 ## Data and backup
 
-With Firebase configured, she signs in with Google once. Every change is written to the phone first (works offline) and synced to Firestore automatically; the screen shows ☁ when everything is backed up. Each Google account only sees its own data (`firestore.rules`).
+Sign in with Google. Changes work offline and sync to Firestore. **מסונכרן** means all four listeners have received server data and no local writes are pending. Check **הגדרות וגיבוי** for the separate snapshot status. If a snapshot fails, retry from settings.
+
+When the app first syncs a nonempty notebook on a device-local calendar day, it saves a compressed snapshot of students, lessons, bills and extra income. The first device to finish wins. Changes later that day wait for the next snapshot. Nothing runs while the app is closed. The first snapshot of a month also counts as a monthly copy. The app keeps the latest 30 active days, 12 active months and three pre-restore copies. Cleanup runs after new uploads, with minimum ages of 28, 300 and one day respectively.
+
+To roll back, sync all devices and close the app on the others. Choose **שחזור לפי תאריך**, pick a date and review the counts before confirming. Rollback removes later additions. Importing a downloaded JSON file instead merges by ID and keeps unrelated rows. Both cloud operations first save and read back a safety copy. Keep the app open. If interrupted, review the changes and select the same source again. A large restore can commit partially. Each attempt handles up to 10,000 changes to leave room within the shared daily quota. Continue after the next quota reset. Another device can still send offline edits later.
+
+Snapshots use the same Firebase project and account. Retain a separate, securely stored manual export for project or account loss. Downloaded JSON contains unencrypted personal information.
 
 Without a config (`firebase-config.js` is `null`) the app runs in a test mode that keeps data in the browser's localStorage only, with a yellow warning.
 
@@ -34,7 +40,11 @@ npx firebase-tools deploy --only firestore:rules   # also creates the database f
 
 Google sign-in has to be turned on in the console (the CLI cannot create the OAuth client): **Authentication → Sign-in method → Google → Enable**, then **Settings → Authorized domains → Add** `dylan-grinboju.github.io`.
 
-To change the rules, edit `firestore.rules` and run `npx firebase-tools deploy --only firestore:rules`.
+**Deploy the new rules before publishing the client.** The GitHub Pages release does not deploy rules. Run `npx firebase-tools deploy --only firestore:rules` against the intended project. Until then cloud snapshots and recovery will fail closed. No billing change or new service is needed.
+
+Snapshot metadata lives in `snapshots/{uid}/entries/{id}` with gzip bytes in its `parts` subcollection, outside the writable notebook. Rules disallow updates and early deletion. Each atomic upload supports up to ten 768 KiB parts (7.5 MiB compressed). SHA-256 and the embedded owner and version are checked on recovery. This requires a modern browser with Compression Streams and Web Crypto.
+
+The app reuses its existing listeners. A same-day reopen costs one additional document read. Within the same session, edits do not repeat that check. A new snapshot reads today's key, up to 64 small history records and the saved metadata, and writes one header plus one document per part. Pruning deletes at most six expired snapshots per save. Rollback checks each changed record in transactions of up to 200 before writing. Firestore's [shared free quotas](https://firebase.google.com/docs/firestore/pricing) also cover reconnects, other devices and imports.
 
 The web config values are public identifiers, not secrets; the rules are what protect the data.
 
@@ -48,6 +58,7 @@ Plain HTML, CSS and JavaScript, no build step. The Firebase SDK loads from Googl
 | `app.js` | Screens, actions and undo |
 | `logic.js` | Dates, week layout, month and income totals (pure, tested) |
 | `store.js` | Storage: localStorage test mode or Firestore with offline cache |
+| `snapshots.js` | Compressed snapshots, retention, comparison and rollback |
 | `firebase-config.js` | Firebase web config, `null` for test mode |
 | `firestore.rules`, `firebase.json`, `.firebaserc` | Firestore security rules and CLI project settings |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Install to home screen and offline loading |
@@ -56,5 +67,7 @@ Plain HTML, CSS and JavaScript, no build step. The Firebase SDK loads from Googl
 npm test                          # logic tests (node --test)
 python -m http.server 8000        # then open http://localhost:8000
 ```
+
+For the optional integration test, start a local Firestore emulator with project ID `demo-lesson-book` and this checkout's rules. Make the Node package `firebase@13.4.0` available locally or via `NODE_PATH`, set `LESSON_BOOK_EMULATOR_PORT` to the emulator port and run `node --test`. The test uses synthetic records and connects only to loopback.
 
 Deployed with GitHub Pages from `main` at <https://dylan-grinboju.github.io/lesson-book/>. The service worker loads app files network-first, so a push reaches the phone the next time the app opens online. Add any new file to `SHELL` in `sw.js`.
