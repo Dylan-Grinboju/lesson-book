@@ -255,6 +255,7 @@ function saveStudent() {
 function archiveStudent(on) {
   const s = studentById(S.draft.id);
   if (!s) return;
+  if (on && !confirm(`להעביר את ${s.name} לארכיון?\nהשיעורים וההכנסות שכבר נרשמו יישמרו.`)) return;
   const after = { ...s, archivedAt: on ? today() : null };
   commit([{ col: 'students', id: s.id, before: s, after }], on ? `${s.name} הועבר/ה לארכיון` : `${s.name} חזר/ה לרשימה`);
   S.draft = null;
