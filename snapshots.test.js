@@ -16,6 +16,19 @@ function notebook() {
   };
 }
 
+test('parent names round trip in one student record and require no changes on retry', async () => {
+  const original = notebook();
+  const edited = notebook();
+  Object.assign(edited.students[0], { parent1Name: 'דנה', parent2Name: 'יובל' });
+  const { parts, hash } = await pack('owner', edited);
+  assert.equal(parts.length, 1);
+  const restored = await unpack('owner', { count: 1, hash }, parts);
+  assert.deepEqual(changes(original, restored), [
+    { col: 'students', id: 'a', before: original.students[0], after: edited.students[0] },
+  ]);
+  assert.deepEqual(changes(edited, restored), []);
+});
+
 test('compressed snapshots round trip ten years and reject missing, corrupt and foreign data', async t => {
   const data = { students: [], lessons: [], bills: [], extraIncome: [] };
   for (let n = 0; n < 40; n++) {

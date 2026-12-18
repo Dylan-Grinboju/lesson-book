@@ -227,16 +227,18 @@ button[aria-expanded=true] .glyph { transform: rotate(180deg); }
 .entry.line b { font-size: 17px; }
 .tag { font-size: 13px; display: block; margin-top: 2px; font-weight: 500; }
 .chip { font-size: 13px; font-weight: 600; padding: 4px 8px; border-radius: 7px; white-space: nowrap; background: var(--cash-bg); color: var(--cash); }
-.morning { --tile: #ffe5ca; --ink: #783609; --pin: #bd590f; }
+.morning { --tile: #ffedac; --ink: #674400; --pin: #a36800; }
 .afternoon { --tile: #d9edff; --ink: #164c79; --pin: #2473ae; }
+.rescheduled { --tile: #ffd6d6; --ink: #8e191f; --pin: #c4252d; }
 @media (prefers-color-scheme: dark) {
-  .morning { --tile: #503324; --ink: #ffdab4; --pin: #ffad66; }
+  .morning { --tile: #4d3b14; --ink: #ffe397; --pin: #ffcb47; }
   .afternoon { --tile: #193954; --ink: #c5e6ff; --pin: #78c5ff; }
+  .rescheduled { --tile: #5a2025; --ink: #ffd4d4; --pin: #ff8080; }
 }
-.daily-next .time { color: var(--ink); font-weight: 680; }
-.daily-next .rail i { background: var(--pin); }
-.daily-next .entry { box-shadow: inset 0 0 0 2px var(--pin); }
-.session:is(.morning, .afternoon) .who small { color: inherit; }
+.outlined-next .time { color: var(--ink); font-weight: 680; }
+.outlined-next .rail i { background: var(--pin); }
+.outlined-next .entry { box-shadow: inset 0 0 0 2px var(--pin); }
+.session:is(.morning, .afternoon, .rescheduled) .who small { color: inherit; }
 .done { --pin: var(--cash); }
 .absent { --pin: var(--bad); }
 .absent .chip { color: var(--bad); background: var(--bad-bg); }

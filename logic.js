@@ -96,6 +96,13 @@ export const slotKey = (studentId, date, time) => `${studentId}|${date}|${time}`
 export const isMoved = (lesson) =>
   !!lesson.slotDate && (lesson.slotDate !== lesson.date || lesson.slotTime !== lesson.time);
 
+export function lessonTone(entry, fullWeek) {
+  if (entry.kind === 'movedAway') return 'faded';
+  if (entry.lesson && isMoved(entry.lesson)) return 'rescheduled';
+  if (fullWeek) return '';
+  return entry.time < '14:00' ? 'morning' : 'afternoon';
+}
+
 /**
  * Everything to show for the week starting on Sunday `start`:
  * - kind 'slot':      a fixed slot nobody has marked yet (nothing stored)

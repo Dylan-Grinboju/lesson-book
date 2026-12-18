@@ -4,7 +4,9 @@ A Hebrew phone app that replaces a private teacher's notebooks. It tracks which 
 
 ## Using it
 
-The journal opens on today's timeline. Pick a date in the Sunday–Saturday strip to switch days, or tap the day heading to see the whole week. The arrows move one week at a time. The lesson count and income under the calendar always cover the entire week. The blue lesson is the first one still awaiting attendance for that day.
+The journal opens on today's timeline. Pick a date in the Sunday–Saturday strip to switch days, or tap the day heading to see the whole week. The arrows select Sunday of the previous or next week. The lesson count and income under the calendar always cover the entire week.
+
+In day view, lessons starting before 14:00 are golden yellow and later lessons are blue. An outline marks the first lesson awaiting attendance. In both views, a moved lesson appears in red at its new time and stays faded at the original time.
 
 On a phone, tap **+** to add a lesson from the schedule or month-end screen, record extra income from the income screen, or add a student from the directory. On a wider screen the controls appear beside the relevant content. The settings button in the header opens backup and account options.
 
@@ -12,7 +14,7 @@ On a phone, tap **+** to add a lesson from the schedule or month-end screen, rec
 - **ביטול (cancel)** lets you record an hour, three hours or a day of notice and add a note. Both are optional. Tap a selected time again to clear it. **ביטול עם חיוב** adds the displayed price to the month-end bill. **ביטול ללא חיוב** records a free cancellation. Tap the cancelled lesson to read the full note or edit the cancellation.
 - **סוף חודש (month end)** tracks each student's payment. **נשלחה בקשה** records that you already sent a payment request elsewhere. You can mark **שולם** even without a request. **הופקה קבלה** unlocks after payment and clears if you undo payment. Cash-only students need just the receipt step. If the total changes after payment, the row shows the difference. Tap a name for lesson dates and notes on charged cancellations.
 - **הכנסות (income):** month total, cash vs month-end (and what is still unpaid), an expandable section for extra income with an optional description, a bar per month of the year (lessons plus extra income), and a per-student table.
-- **תלמידים (students):** name, price per lesson, usual way of paying, fixed weekly slots, phone and notes. A student who stops is archived, so past lessons and income stay. ⚙ has the backup download and restore.
+- **תלמידים (students):** name, price per lesson, usual way of paying, fixed weekly slots, two optional parent names, phone and notes. The red archive button shows the student's name and asks for confirmation. Past lessons and income stay in the journal. You can undo the action immediately or restore the student from the archived list later. ⚙ has the backup download and restore.
 
 Nothing is stored for a slot until it is marked. A lesson keeps the price it had when it was marked, so raising a student's price does not change past months.
 
