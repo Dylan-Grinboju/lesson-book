@@ -1,10 +1,10 @@
 import { firebaseConfig } from './firebase-config.js';
 import { localBackend, cloudBackend, COLLECTIONS } from './store.js';
-import { changes, RESTORE_LIMIT } from './snapshots.js';
+import { changes, equal, RESTORE_LIMIT } from './snapshots.js';
 import {
   DAYS, DAYS_SHORT, toISO, addDays, weekday, weekStart, monthOf, addMonths, shortDate, monthLabel,
   defaultBillMonth, money, monthExtras, noticeLabel, cancelledLesson, isBillable, moveLabel,
-  weekAgenda, monthSummary, yearByMonth, toggleBillStep, slotsSummary, isMoved,
+  weekAgenda, monthSummary, yearByMonth, toggleBillStep, slotsSummary, isMoved, lessonTone,
 } from './logic.js';
 
 const root = document.getElementById('app');
@@ -242,7 +242,11 @@ function saveStudent() {
     archivedAt: d.archivedAt || null,
     slots: d.slots.map(({ id, weekday: wd, time, from, to }) => ({ id, weekday: wd, time, from: from || start, to: to || null })).filter((s) => !(s.to && s.to <= s.from)),
   };
-  commit([{ col: 'students', id: doc.id, before, after: doc }]);
+  const parent1Name = d.parent1Name?.trim();
+  const parent2Name = d.parent2Name?.trim();
+  if (parent1Name) doc.parent1Name = parent1Name;
+  if (parent2Name) doc.parent2Name = parent2Name;
+  if (!equal(before, doc)) commit([{ col: 'students', id: doc.id, before, after: doc }]);
   S.draft = null;
   S.view = 'students';
   render();
@@ -495,7 +499,6 @@ function renderWeek() {
   const timeline = shown.map(({ date, entries, count, next }) => {
     let upcoming = 0;
     const rows = entries.map(e => {
-      if (!S.fullWeek) return renderEntry(e, e === next ? 'daily-next' : '');
       const color = e === next ? 'next' : (upcoming % 2 ? 'aqua' : 'lavender');
       if (e !== next && e.kind !== 'movedAway' && (!e.lesson || e.lesson.status === 'scheduled')) upcoming++;
       return renderEntry(e, color);
@@ -521,6 +524,7 @@ function cancellationNote(lesson) {
 function renderEntry(e, color) {
   const s = e.student;
   const l = e.lesson;
+  const tone = lessonTone(e, S.fullWeek);
   const moved = e.kind === 'movedAway';
   // Stable across the first attendance mark, when a slot acquires a stored lesson.
   const key = l && !l.slotDate ? `extra|${l.id}` : `${moved ? 'from' : 'slot'}|${s.id}|${l?.slotDate ?? e.slotDate}|${l?.slotTime ?? e.slotTime}`;
@@ -540,9 +544,8 @@ function renderEntry(e, color) {
   let note = m(l?.price ?? s.price) + (pending ? ` · ${payLabel(def)}` : '') + tag;
   let chip = '';
   let marker = '<i></i>';
-  let type = color;
+  let type = tone ? (color === 'next' ? 'outlined-next' : '') : color;
   if (moved) {
-    type = 'faded';
     note = `${moveLabel(l.slotDate, l.slotTime, l.date, l.time)} ליום ${dayLabel(l.date)} בשעה ${num(l.time)}`;
     marker = icon('undo');
   } else if (l?.status === 'held') {
@@ -568,11 +571,7 @@ function renderEntry(e, color) {
         </div>
       </div>`
     : `<button class="entry line" data-act="entry-menu" ${attrs}>${who}${chip}</button>`;
-  if (!S.fullWeek && !moved) {
-    const period = e.time < '12:00' ? 'morning' : 'afternoon';
-    type = type ? `${period} ${type}` : period;
-  }
-  return `<article class="session ${type}" data-row="${esc(key)}">
+  return `<article class="session ${[tone, type].filter(Boolean).join(' ')}" data-row="${esc(key)}">
     <span class="time">${num(e.time)}</span><span class="rail">${marker}</span>${ticket}
   </article>`;
 }
@@ -727,13 +726,17 @@ function renderStudentEdit() {
         <button data-act="slot-add">הוספה</button>
       </div>
     </div>
+    <div class="row2">
+      <label class="field"><span>שם הורה 1 (לא חובה)</span><input data-field="parent1Name" value="${esc(d.parent1Name)}" autocomplete="off"></label>
+      <label class="field"><span>שם הורה 2 (לא חובה)</span><input data-field="parent2Name" value="${esc(d.parent2Name)}" autocomplete="off"></label>
+    </div>
     <label class="field"><span>טלפון (לא חובה)</span><input data-field="phone" type="tel" inputmode="tel" dir="ltr" value="${esc(d.phone)}"></label>
     <label class="field"><span>הערות</span><textarea data-field="notes" rows="2">${esc(d.notes)}</textarea></label>
     <button class="primary wide" data-act="student-save">שמירה</button>`;
   if (d.id) {
     html += d.archivedAt
       ? `<button class="secondary wide" data-act="student-unarchive">החזרה לרשימת התלמידים</button>`
-      : `<button class="secondary wide" data-act="student-archive">הפסיק/ה ללמוד (העברה לארכיון)</button>`;
+      : `<button class="danger wide" data-act="student-archive">הפסיק/ה ללמוד (העברה לארכיון)</button>`;
     if (!hasLessons) html += `<button class="danger wide" data-act="student-delete">מחיקה</button>`;
   }
   return html + `</div>`;
@@ -1034,8 +1037,8 @@ const actions = {
     S.fullWeek = false;
   },
   'all-days': () => (S.fullWeek = !S.fullWeek),
-  'week-prev': () => (S.day = addDays(S.day, -7)),
-  'week-next': () => (S.day = addDays(S.day, 7)),
+  'week-prev': () => (S.day = addDays(weekStart(S.day), -7)),
+  'week-next': () => (S.day = addDays(weekStart(S.day), 7)),
   'week-today': () => {
     S.day = today();
     S.fullWeek = false;

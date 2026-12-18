@@ -124,9 +124,9 @@ components:
 
 **Tempo**
 
-The teacher scans the right edge for lesson times, follows the markers down the day and taps הגיע on the blue lesson to record attendance.
+The teacher scans the right edge for lesson times, follows the markers down the day and taps הגיע to record attendance.
 
-Once marked, the lesson shrinks to a single row. The next unmarked lesson takes its place in blue.
+Once marked, the lesson shrinks to a single row. The highlight advances to the next unmarked lesson.
 
 - Sunday first, with Hebrew labels and isolated numbers.
 - One continuous timeline per day.
@@ -134,11 +134,11 @@ Once marked, the lesson shrinks to a single row. The next unmarked lesson takes 
 
 ## Colors
 
-The blue app icon, selected date and next lesson share the same action color in both themes. Dark mode lightens links, focus rings and time labels. Today gets a blue tint when another day is selected.
+The blue app icon and selected date share the same action color in both themes. Dark mode lightens links, focus rings and time labels. Today gets a blue tint when another day is selected.
 
 **The First Unmarked Lesson Rule.** Highlight the first pending lesson in each day, regardless of the clock. Skip the original slot of a moved lesson.
 
-Alternate lavender and aqua for later lessons. Use green for attendance, rose for cancellations and amber for warnings.
+In day view, use golden yellow before 14:00 and light blue from 14:00 onward. Outline the first pending lesson. In week view, use solid blue for the first pending lesson and alternate lavender and aqua for later lessons. In both views, moved destinations stay red, with an outline when first pending. Use green for attendance, rose for cancellations and amber for warnings.
 
 ## Typography
 

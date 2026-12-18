@@ -59,7 +59,7 @@ export function expired(history) {
   });
 }
 
-function equal(a, b) {
+export function equal(a, b) {
   if (a === b) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   const keys = Object.keys(a);

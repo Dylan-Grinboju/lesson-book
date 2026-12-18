@@ -2,12 +2,26 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addDays, addMonths, weekStart, weekday, defaultBillMonth, money, monthExtras, noticeLabel,
-  weekEntries, weekTotals, weekAgenda, monthSummary, yearByMonth, billId, slotsSummary, cancelledLesson, toggleBillStep, moveLabel,
+  weekEntries, weekTotals, weekAgenda, lessonTone, monthSummary, yearByMonth, billId, slotsSummary, cancelledLesson, toggleBillStep, moveLabel,
 } from './logic.js';
 
 const noa = { id: 'noa', name: 'נועה', price: 150, defaultPay: 'cash', slots: [{ id: 'a', weekday: 0, time: '16:00', from: '2026-11-01' }] };
 const itay = { id: 'itay', name: 'איתי', price: 120, defaultPay: 'month', slots: [{ id: 'b', weekday: 3, time: '17:00', from: '2026-11-01' }] };
 const WEEK = '2026-11-29'; // Sunday
+
+test('daily colors switch at 14:00 and only moved destinations override the schedule colors', () => {
+  assert.equal(lessonTone({ kind: 'slot', time: '13:59' }, false), 'morning');
+  assert.equal(lessonTone({ kind: 'slot', time: '14:00' }, false), 'afternoon');
+  assert.equal(lessonTone({ kind: 'slot', time: '14:00' }, true), '');
+  for (const [date, time] of [[WEEK, '09:00'], ['2026-12-02', '16:00']]) {
+    const lesson = { id: 'm', studentId: noa.id, slotDate: WEEK, slotTime: '16:00', date, time, status: 'scheduled' };
+    const entries = weekEntries([noa], [lesson], WEEK);
+    for (const fullWeek of [false, true]) {
+      assert.equal(lessonTone(entries.find(e => e.kind === 'movedAway'), fullWeek), 'faded');
+      assert.equal(lessonTone(entries.find(e => e.kind === 'lesson'), fullWeek), 'rescheduled');
+    }
+  }
+});
 
 test('agenda spans a month boundary and keeps moved placeholders out of lesson counts', () => {
   const moved = { id: 'm', studentId: 'noa', slotDate: WEEK, slotTime: '16:00',
