@@ -138,7 +138,7 @@ The blue app icon and selected date share the same action color in both themes. 
 
 **The First Unmarked Lesson Rule.** Highlight the first pending lesson in each day, regardless of the clock. Skip the original slot of a moved lesson.
 
-In day view, use golden yellow before 14:00 and light blue from 14:00 onward. Outline the first pending lesson. In week view, use solid blue for the first pending lesson and alternate lavender and aqua for later lessons. In both views, moved destinations stay red, with an outline when first pending. Use green for attendance, rose for cancellations and amber for warnings.
+In day view, use golden yellow before 14:00 and light blue from 14:00 onward. Outline the first pending lesson. In week view, use solid blue for the first pending lesson and alternate lavender and aqua for later lessons. In both views, moved destinations stay red unless cancelled, with an outline when first pending. Use green for attendance, grey for cancellations and amber for warnings.
 
 ## Typography
 
@@ -154,7 +154,7 @@ Use a faint shadow on recorded rows, a blue shadow on the selected day and next 
 
 ## Shapes
 
-Round the calendar tiles and lesson entries equally. Connect circular markers with a thin line. Keep a moved lesson’s old time struck through beside a dashed outline.
+Round the calendar tiles and lesson entries equally. Connect circular markers with a thin line. Use a compact grey entry with a dashed outline and a struck-through time for cancelled lessons and the original slots of moved lessons.
 
 ## Components
 

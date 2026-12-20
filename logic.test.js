@@ -9,7 +9,7 @@ const noa = { id: 'noa', name: 'נועה', price: 150, defaultPay: 'cash', slots
 const itay = { id: 'itay', name: 'איתי', price: 120, defaultPay: 'month', slots: [{ id: 'b', weekday: 3, time: '17:00', from: '2026-11-01' }] };
 const WEEK = '2026-11-29'; // Sunday
 
-test('daily colors switch at 14:00 and only moved destinations override the schedule colors', () => {
+test('daily colors switch at 14:00 and moved destinations override the schedule colors', () => {
   assert.equal(lessonTone({ kind: 'slot', time: '13:59' }, false), 'morning');
   assert.equal(lessonTone({ kind: 'slot', time: '14:00' }, false), 'afternoon');
   assert.equal(lessonTone({ kind: 'slot', time: '14:00' }, true), '');
@@ -19,6 +19,18 @@ test('daily colors switch at 14:00 and only moved destinations override the sche
     for (const fullWeek of [false, true]) {
       assert.equal(lessonTone(entries.find(e => e.kind === 'movedAway'), fullWeek), 'faded');
       assert.equal(lessonTone(entries.find(e => e.kind === 'lesson'), fullWeek), 'rescheduled');
+    }
+  }
+});
+
+test('cancellations fade like moved slots in both views, even after rescheduling', () => {
+  const slot = { slotDate: WEEK, slotTime: '16:00', date: WEEK, time: '16:00' };
+  for (const details of [slot, { ...slot, time: '09:00' }, { date: WEEK, time: '11:00' }]) {
+    for (const charge of [false, true]) {
+      const lesson = cancelledLesson(details, { charge });
+      const entry = { kind: 'lesson', time: lesson.time, lesson };
+      assert.equal(lessonTone(entry, false), 'faded');
+      assert.equal(lessonTone(entry, true), 'faded');
     }
   }
 });

@@ -6,7 +6,7 @@ A Hebrew phone app that replaces a private teacher's notebooks. It tracks which 
 
 The journal opens on today's timeline. Pick a date in the Sunday–Saturday strip to switch days, or tap the day heading to see the whole week. The arrows select Sunday of the previous or next week. The lesson count and income under the calendar always cover the entire week.
 
-In day view, lessons starting before 14:00 are golden yellow and later lessons are blue. An outline marks the first lesson awaiting attendance. In both views, a moved lesson appears in red at its new time and stays faded at the original time.
+In day view, lessons starting before 14:00 are golden yellow and later lessons are blue. An outline marks the first lesson awaiting attendance. In both views, a moved lesson appears in red at its new time. Cancelled lessons and the original slots of moved lessons appear in grey with the time crossed out.
 
 On a phone, tap **+** to add a lesson from the schedule or month-end screen, record extra income from the income screen, or add a student from the directory. On a wider screen the controls appear beside the relevant content. The settings button in the header opens backup and account options.
 
