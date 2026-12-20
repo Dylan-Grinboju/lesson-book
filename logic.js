@@ -97,7 +97,7 @@ export const isMoved = (lesson) =>
   !!lesson.slotDate && (lesson.slotDate !== lesson.date || lesson.slotTime !== lesson.time);
 
 export function lessonTone(entry, fullWeek) {
-  if (entry.kind === 'movedAway') return 'faded';
+  if (entry.kind === 'movedAway' || entry.lesson?.status === 'absent') return 'faded';
   if (entry.lesson && isMoved(entry.lesson)) return 'rescheduled';
   if (fullWeek) return '';
   return entry.time < '14:00' ? 'morning' : 'afternoon';

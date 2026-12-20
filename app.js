@@ -558,8 +558,9 @@ function renderEntry(e, color) {
     marker = icon('close');
     chip = '<span class="chip">בוטל</span>';
     const notice = l.notice ? noticeLabel(l.notice) : '';
-    const charge = isBillable(l) ? `${m(l.price)} לחיוב בסוף החודש` : 'ללא חיוב';
-    note = [esc(notice), charge].filter(Boolean).join(' · ') + tag + cancellationNote(l);
+    const charge = isBillable(l) ? `${m(l.price)} לחיוב` : 'ללא חיוב';
+    const preview = l.cancellationNote ? `<bdi>${esc(l.cancellationNote)}</bdi>` : '';
+    note = [charge, esc(notice), tag, preview].filter(Boolean).join(' · ');
   }
   const who = `<span class="who"><b>${esc(s.name)}</b><small>${note}</small></span>`;
   const ticket = pending

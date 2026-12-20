@@ -199,7 +199,7 @@ button[aria-expanded=true] .glyph { transform: rotate(180deg); }
 .day-label { font-size: 17px; padding-block: 10px 13px; }
 .timeline + .day-label { padding-top: 20px; }
 
-/* Daily lessons keep their time-of-day color as attendance changes. */
+/* Lesson timeline */
 .session {
   --pin: var(--muted);
   display: grid; grid-template-columns: 50px 21px minmax(0,1fr); gap: 3px;
@@ -240,10 +240,10 @@ button[aria-expanded=true] .glyph { transform: rotate(180deg); }
 .outlined-next .entry { box-shadow: inset 0 0 0 2px var(--pin); }
 .session:is(.morning, .afternoon, .rescheduled) .who small { color: inherit; }
 .done { --pin: var(--cash); }
-.absent { --pin: var(--bad); }
-.absent .chip { color: var(--bad); background: var(--bad-bg); }
+.absent .chip { color: inherit; background: var(--border); }
+.absent .who small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.absent .tag { display: inline; }
 .cancel-note { display: block; margin-top: 5px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font-size: 14px; }
-.entry .cancel-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .sheet > .cancel-note { padding: 12px; margin-bottom: 14px; border-radius: 12px; background: var(--subtle); }
 .faded .entry { color: var(--muted); border: 1px dashed var(--border); background: none; }
 .faded .time { text-decoration: line-through; color: var(--muted); }
