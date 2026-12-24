@@ -8,7 +8,7 @@ The journal opens on today's timeline. Pick a date in the Sunday–Saturday stri
 
 In day view, lessons starting before 14:00 are golden yellow and later lessons are blue. An outline marks the first lesson awaiting attendance. In both views, a moved lesson appears in red at its new time. Cancelled lessons and the original slots of moved lessons appear in grey with the time crossed out.
 
-On a phone, tap **+** to add a lesson from the schedule or month-end screen, record extra income from the income screen, or add a student from the directory. On a wider screen the controls appear beside the relevant content. The settings button in the header opens backup and account options.
+On a phone, tap **+** to add a lesson from the schedule or month-end screen, record extra income from the income screen, or add a student from the directory. On a wider screen the controls appear beside the relevant content, and lessons are added from the schedule. The settings button in the header opens backup and account options.
 
 - **השבוע (this week)** shows three actions on each pending lesson. **הגיע** records attendance with the usual payment method. **שינוי** lets you move the lesson or use the other payment method. A moved lesson has a faded entry at the original time. Tap either entry to return it to that slot. Tap a marked lesson to correct it, or undo a change from the message at the bottom.
 - **ביטול (cancel)** lets you record an hour, three hours or a day of notice and add a note. Both are optional. Tap a selected time again to clear it. **ביטול עם חיוב** adds the displayed price to the month-end bill. **ביטול ללא חיוב** records a free cancellation. Tap the cancelled lesson to read the full note or edit the cancellation.
