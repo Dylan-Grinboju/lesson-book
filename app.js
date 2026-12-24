@@ -283,7 +283,7 @@ function snapshotDate(entry) {
 async function dailyBackup() {
   const b = S.backup;
   const day = today();
-  if (!S.loaded || S.status.state !== 'synced' || b.busy || b.saving || b.attempt === day ||
+  if (!S.loaded || S.status.state !== 'synced' || S.refreshDue || b.busy || b.saving || b.attempt === day ||
       !COLLECTIONS.some(c => S.data[c].length)) return;
   b.attempt = day;
   b.saving = true;
@@ -1271,6 +1271,7 @@ async function start() {
     unsub = null;
     S.user = user || null;
     S.loaded = false;
+    S.refreshDue = false;
     S.backup = {};
     S.toast = S.sheet = S.draft = null;
     S.view = 'week';
@@ -1281,15 +1282,23 @@ async function start() {
   // Follow the calendar when the app stays open or comes back on a new day. Dates she picked herself stay.
   let lastDay = today();
   const followCalendar = () => {
+    if (document.visibilityState !== 'visible') return;
     const day = today();
-    if (day === lastDay || document.visibilityState !== 'visible' || S.backup.busy || S.backup.saving) return;
-    if (S.day === lastDay) S.day = day;
-    if (S.billMonth === defaultBillMonth(lastDay)) S.billMonth = defaultBillMonth(day);
-    if (S.incomeMonth === monthOf(lastDay) && !S.extraDraft.amount && !S.extraDraft.note) S.incomeMonth = monthOf(day);
-    lastDay = day;
+    if (day !== lastDay) {
+      // A focused field holds back the redraw, so income typed now belongs to the month still on screen.
+      const typing = S.view === 'income' && document.activeElement?.matches('input, textarea, select');
+      if (S.day === lastDay) S.day = day;
+      if (S.billMonth === defaultBillMonth(lastDay)) S.billMonth = defaultBillMonth(day);
+      if (S.incomeMonth === monthOf(lastDay) && !typing && !S.extraDraft.amount && !S.extraDraft.note) S.incomeMonth = monthOf(day);
+      lastDay = day;
+      S.refreshDue = !!S.user;
+      renderIfIdle();
+    }
     // Once a day, wait for the server again, so the new day's snapshot never stores yesterday's data.
-    if (S.user) unsub = S.backend.subscribe(S.user.uid, onData, true);
-    renderIfIdle();
+    // A backup still being written, or stuck without a connection, finishes first.
+    if (!S.refreshDue || S.backup.busy || S.backup.saving) return;
+    S.refreshDue = false;
+    unsub = S.backend.subscribe(S.user.uid, onData, true);
   };
   document.addEventListener('visibilitychange', followCalendar);
   setInterval(followCalendar, 60000);
