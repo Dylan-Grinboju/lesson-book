@@ -134,12 +134,14 @@ function openCancellation(target) {
   };
 }
 
+/** Whether a lesson can go back to being an unrecorded weekly one. Without an active slot, deleting its record would lose it. */
+const backToSlot = (l, student) => !!l.slotDate && !isMoved(l) && hasSlot(studentById(l.studentId) || student, l.slotDate, l.slotTime);
+
 function clearMark(e) {
   if (!e.lesson) return;
   const l = { ...entryLesson(e), status: 'scheduled', pay: null, notice: null };
   delete l.cancellationNote;
-  const back = l.slotDate && !isMoved(l);
-  commit([lessonChange(storedLesson(e) || e.lesson, back ? null : l)], 'הסימון בוטל');
+  commit([lessonChange(storedLesson(e) || e.lesson, backToSlot(l, e.student) ? null : l)], 'הסימון בוטל');
 }
 
 function moveLesson(e, date, time) {
@@ -153,13 +155,11 @@ function moveLesson(e, date, time) {
     delete l.cancellationNote;
     l.pay = null;
   }
-  // Without an active slot to fall back on, deleting the record would lose the lesson.
-  const backToSlot = l.slotDate && !isMoved(l) && l.status === 'scheduled' &&
-    hasSlot(studentById(l.studentId) || e.student, l.slotDate, l.slotTime);
+  const back = l.status === 'scheduled' && backToSlot(l, e.student);
   const previousDay = S.day;
   S.day = date;
   const verb = l.slotDate && !isMoved(l) ? 'הוחזר' : moveLabel(e.date, e.time, date, time);
-  commit([lessonChange(storedLesson(e) || e.lesson, backToSlot ? null : l)], `${e.student.name}: השיעור ${verb} ליום ${dayLabel(date)} בשעה ${time}`, previousDay);
+  commit([lessonChange(storedLesson(e) || e.lesson, back ? null : l)], `${e.student.name}: השיעור ${verb} ליום ${dayLabel(date)} בשעה ${time}`, previousDay);
 }
 
 function deleteLesson(e) {
