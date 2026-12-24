@@ -4,7 +4,7 @@ import { changes, equal, RESTORE_LIMIT } from './snapshots.js';
 import {
   DAYS, DAYS_SHORT, toISO, addDays, weekday, weekStart, monthOf, addMonths, shortDate, monthLabel,
   defaultBillMonth, money, monthExtras, noticeLabel, cancelledLesson, isBillable, moveLabel,
-  weekAgenda, monthSummary, yearByMonth, toggleBillStep, slotsSummary, isMoved, lessonTone,
+  weekAgenda, monthSummary, yearByMonth, toggleBillStep, slotsSummary, isMoved, lessonTone, lessonPrice, findSlotLesson, slotLessonId, hasSlot,
 } from './logic.js';
 
 const root = document.getElementById('app');
@@ -88,22 +88,30 @@ function showToast(text, undo) {
 
 // ---------- lesson actions ----------
 
+/** What is stored for this entry now. An open sheet can be older than a change synced from another device. */
+function storedLesson(e) {
+  return (e.lesson
+    ? S.data.lessons.find((l) => l.id === e.lesson.id)
+    : findSlotLesson(S.data.lessons, e.student.id, e.slotDate, e.slotTime)) || null;
+}
+
 function entryLesson(e) {
-  if (e.lesson) return { ...e.lesson };
+  const l = storedLesson(e) || e.lesson;
+  if (l) return { ...l };
   return {
-    id: newId(), studentId: e.student.id, slotDate: e.slotDate, slotTime: e.slotTime,
+    id: slotLessonId(e.student.id, e.slotDate, e.slotTime), studentId: e.student.id, slotDate: e.slotDate, slotTime: e.slotTime,
     date: e.date, time: e.time, status: 'scheduled', pay: null, price: e.student.price,
   };
 }
 
 function markHeld(e, pay) {
   const l = entryLesson(e);
-  if (l.status !== 'held') l.price = Number(e.student.price) || 0;
+  l.price = lessonPrice(l, e.student);
   l.status = 'held';
   l.pay = pay;
   l.notice = null;
   delete l.cancellationNote;
-  commit([lessonChange(e.lesson, l)], `${e.student.name}: הגיע · ${payLabel(pay)} ${money(l.price)}`);
+  commit([lessonChange(storedLesson(e), l)], `${e.student.name}: הגיע · ${payLabel(pay)} ${money(l.price)}`);
 }
 
 const defaultPay = (student) => (student.defaultPay === 'cash' ? 'cash' : 'month');
@@ -111,10 +119,12 @@ const defaultPay = (student) => (student.defaultPay === 'cash' ? 'cash' : 'month
 function markAbsent(chargeFee) {
   const { target: e, notice, note } = S.sheet;
   S.sheet = null;
-  const l = cancelledLesson(entryLesson(e), { notice, note, charge: chargeFee });
+  const lesson = entryLesson(e);
+  lesson.price = lessonPrice(lesson, e.student);
+  const l = cancelledLesson(lesson, { notice, note, charge: chargeFee });
   const charge = l.pay ? `${money(l.price)} לחיוב בסוף החודש` : 'ללא חיוב';
   const details = ['בוטל', noticeLabel(notice)].filter(Boolean).join(' ');
-  commit([lessonChange(e.lesson, l)], `${e.student.name}: ${details} · ${charge}`);
+  commit([lessonChange(storedLesson(e), l)], `${e.student.name}: ${details} · ${charge}`);
 }
 
 function openCancellation(target) {
@@ -126,10 +136,10 @@ function openCancellation(target) {
 
 function clearMark(e) {
   if (!e.lesson) return;
-  const l = { ...e.lesson, status: 'scheduled', pay: null, notice: null };
+  const l = { ...entryLesson(e), status: 'scheduled', pay: null, notice: null };
   delete l.cancellationNote;
   const back = l.slotDate && !isMoved(l);
-  commit([lessonChange(e.lesson, back ? null : l)], 'הסימון בוטל');
+  commit([lessonChange(storedLesson(e) || e.lesson, back ? null : l)], 'הסימון בוטל');
 }
 
 function moveLesson(e, date, time) {
@@ -143,15 +153,17 @@ function moveLesson(e, date, time) {
     delete l.cancellationNote;
     l.pay = null;
   }
-  const backToSlot = l.slotDate && !isMoved(l) && l.status === 'scheduled';
+  // Without an active slot to fall back on, deleting the record would lose the lesson.
+  const backToSlot = l.slotDate && !isMoved(l) && l.status === 'scheduled' &&
+    hasSlot(studentById(l.studentId) || e.student, l.slotDate, l.slotTime);
   const previousDay = S.day;
   S.day = date;
   const verb = l.slotDate && !isMoved(l) ? 'הוחזר' : moveLabel(e.date, e.time, date, time);
-  commit([lessonChange(e.lesson, backToSlot ? null : l)], `${e.student.name}: השיעור ${verb} ליום ${dayLabel(date)} בשעה ${time}`, previousDay);
+  commit([lessonChange(storedLesson(e) || e.lesson, backToSlot ? null : l)], `${e.student.name}: השיעור ${verb} ליום ${dayLabel(date)} בשעה ${time}`, previousDay);
 }
 
 function deleteLesson(e) {
-  commit([lessonChange(e.lesson, null)], 'השיעור נמחק');
+  commit([lessonChange(storedLesson(e) || e.lesson, null)], 'השיעור נמחק');
 }
 
 function addExtra(studentId, date, time) {
@@ -528,7 +540,8 @@ function renderEntry(e, color) {
   const tone = lessonTone(e, S.fullWeek);
   const moved = e.kind === 'movedAway';
   // Stable across the first attendance mark, when a slot acquires a stored lesson.
-  const key = l && !l.slotDate ? `extra|${l.id}` : `${moved ? 'from' : 'slot'}|${s.id}|${l?.slotDate ?? e.slotDate}|${l?.slotTime ?? e.slotTime}`;
+  let key = l && !l.slotDate ? `extra|${l.id}` : `${moved ? 'from' : 'slot'}|${s.id}|${l?.slotDate ?? e.slotDate}|${l?.slotTime ?? e.slotTime}`;
+  if (S.entries.has(key)) key += `|${S.entries.size}`; // two lessons stored for one slot by an older version
   S.entries.set(key, e);
   const attrs = `data-key="${esc(key)}"`;
   const def = defaultPay(s);
@@ -542,7 +555,7 @@ function renderEntry(e, color) {
     tag = '<span class="tag">שיעור נוסף</span>';
   }
 
-  let note = m(l?.price ?? s.price) + (pending ? ` · ${payLabel(def)}` : '') + tag;
+  let note = m(lessonPrice(l, s)) + (pending ? ` · ${payLabel(def)}` : '') + tag;
   let chip = '';
   let marker = '<i></i>';
   let type = tone ? (color === 'next' ? 'outlined-next' : '') : color;
@@ -838,7 +851,7 @@ function renderSheet() {
         <textarea rows="3" data-sheet="note" placeholder="סיבת הביטול או פרטים נוספים">${esc(sh.note)}</textarea>
       </label>
       <div class="charge-choice">
-        <button class="primary" data-act="absent-charge">ביטול עם חיוב<small>${m(lesson?.price ?? student.price)} בסוף החודש</small></button>
+        <button class="primary" data-act="absent-charge">ביטול עם חיוב<small>${m(lessonPrice(lesson, student))} בסוף החודש</small></button>
         <button class="secondary" data-act="absent-free">ביטול ללא חיוב<small>${m(0)}</small></button>
       </div>`;
   } else if (sh.type === 'extra') {
