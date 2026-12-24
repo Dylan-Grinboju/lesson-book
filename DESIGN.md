@@ -142,7 +142,7 @@ In day view, use golden yellow before 14:00 and light blue from 14:00 onward. Ou
 
 ## Typography
 
-Use bundled Rubik for Hebrew and Latin. The student name leads each row, with price and payment method beneath. Wrap long names and isolate times and amounts in left-to-right `bdi` elements with tabular figures.
+Use bundled Rubik for Hebrew and Latin. The student name leads each row, with the usual payment method beneath pending lessons. Keep rates on the student card and out of the timeline, lesson dialogs, confirmation messages and student list. Wrap long names and isolate times and amounts in left-to-right `bdi` elements with tabular figures.
 
 ## Layout
 
@@ -154,13 +154,13 @@ Use a faint shadow on recorded rows, a blue shadow on the selected day and next 
 
 ## Shapes
 
-Round the calendar tiles and lesson entries equally. Connect circular markers with a thin line. Use a compact grey entry with a dashed outline and a struck-through time for cancelled lessons and the original slots of moved lessons.
+Round the calendar tiles and lesson entries equally. Connect circular markers with a thin line. Use a compact grey entry with a dashed outline and a struck-through time for cancelled lessons and the original slots of moved lessons. Mark cancellations with a small red × and original slots with a grey arrow.
 
 ## Components
 
 - **Day picker** shows up to three dots per day. Use `aria-current` for today and `aria-pressed` for the selection.
 - **Pending lessons** show הגיע, שינוי and ביטול in a single right-to-left row. Keep each action at least 44px tall.
-- **Cancellation** keeps the optional notice and note separate from the final charge decision. Show the price and the free option together.
+- **Cancellation** keeps the optional notice and note separate from the final charge decision. Show the month-end charge and free options together without amounts.
 - **Month end** uses a three-step checklist. A check marks completed work, a blue outline highlights the next step, and a lock marks a receipt awaiting payment.
 - **Forms** use labeled fields and 48px minimum heights for inputs and main buttons. Give keyboard focus a 3px outline, white inside the blue lesson.
 - **Motion** gives presses 120ms of feedback. On view changes, reveal up to ten rows over 680ms each, stepping by 62ms up to a 310ms delay. With reduced motion, use instant opacity feedback.

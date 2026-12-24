@@ -244,6 +244,7 @@ button[aria-expanded=true] .glyph { transform: rotate(180deg); }
 .outlined-next .entry { box-shadow: inset 0 0 0 2px var(--pin); }
 .session:is(.morning, .afternoon, .rescheduled) .who small { color: inherit; }
 .done { --pin: var(--cash); }
+.absent { --pin: var(--bad); }
 .absent .chip { color: inherit; background: var(--border); }
 .absent .who small { display: flex; gap: 4px; white-space: nowrap; }
 .absent .who small > * { overflow: hidden; text-overflow: ellipsis; }
@@ -345,8 +346,7 @@ button[aria-expanded=true] .glyph { transform: rotate(180deg); }
 
 /* Directory */
 .srow { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start; }
-.srow .meta { display: flex; flex-direction: column; gap: 3px; align-items: end; font-weight: 600; }
-.srow .meta small { font-size: 13px; font-weight: 400; }
+.srow .meta { font-size: 13px; }
 .srow .glyph { width: 16px; height: 16px; color: var(--muted); }
 .initial { width: 43px; height: 43px; flex: none; display: grid; place-items: center; border-radius: 14px; background: var(--tint); color: var(--primary); font-size: 20px; font-weight: 600; }
 .srow:nth-of-type(4n+2) .initial { background: var(--month-bg); color: var(--month); }
