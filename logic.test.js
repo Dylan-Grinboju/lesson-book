@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addDays, addMonths, weekStart, weekday, defaultBillMonth, money, monthExtras, noticeLabel,
-  weekEntries, weekTotals, weekAgenda, lessonTone, monthSummary, yearByMonth, billId, slotsSummary, cancelledLesson, toggleBillStep, moveLabel,
+  weekEntries, weekTotals, weekAgenda, lessonTone, monthSummary, yearByMonth, billId, slotsSummary, cancelledLesson, toggleBillStep, moveLabel, slotLessonId, findSlotLesson, lessonPrice, hasSlot,
 } from './logic.js';
 
 const noa = { id: 'noa', name: 'נועה', price: 150, defaultPay: 'cash', slots: [{ id: 'a', weekday: 0, time: '16:00', from: '2026-11-01' }] };
@@ -142,6 +142,30 @@ test('a marked lesson replaces its slot', () => {
   assert.equal(e.length, 1);
   assert.equal(e[0].kind, 'lesson');
   assert.equal(weekTotals(e).total, 150);
+});
+
+test('a slot has one lesson id per date, and an older record with another id is still found', () => {
+  const id = slotLessonId('noa', WEEK, '16:00');
+  assert.equal(id, slotLessonId('noa', WEEK, '16:00'));
+  assert.notEqual(id, slotLessonId('noa', '2026-12-06', '16:00'));
+  assert.equal(id.includes('/'), false, 'valid as a Firestore id');
+  const old = { id: 'random', studentId: 'noa', slotDate: WEEK, slotTime: '16:00', date: '2026-12-02', time: '10:00' };
+  assert.equal(findSlotLesson([old], 'noa', WEEK, '16:00'), old);
+  assert.equal(findSlotLesson([old], 'noa', '2026-12-02', '10:00'), undefined);
+});
+
+test('the current price applies until a lesson is recorded, then the recorded price stays', () => {
+  assert.equal(lessonPrice(null, noa), 150);
+  assert.equal(lessonPrice({ status: 'scheduled', price: 100 }, noa), 150);
+  assert.equal(lessonPrice({ status: 'held', price: 100 }, noa), 100);
+  assert.equal(lessonPrice({ status: 'absent', price: 100 }, noa), 100);
+});
+
+test('a lesson can only fall back to a slot that is still active on that date', () => {
+  assert.equal(hasSlot(noa, WEEK, '16:00'), true);
+  assert.equal(hasSlot(noa, WEEK, '17:00'), false);
+  assert.equal(hasSlot({ ...noa, slots: [{ ...noa.slots[0], to: WEEK }] }, WEEK, '16:00'), false);
+  assert.equal(hasSlot({ ...noa, archivedAt: WEEK }, WEEK, '16:00'), false);
 });
 
 test('a moved lesson shows on both days, and across weeks', () => {

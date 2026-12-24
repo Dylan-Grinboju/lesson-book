@@ -119,8 +119,8 @@ main {
 .sync { margin-inline-start: auto; font-size: 13px; color: var(--muted); }
 .status { display: flex; align-items: center; justify-content: center; gap: 5px; text-align: center; overflow-wrap: anywhere; }
 .status .glyph { width: 19px; height: 19px; }
-.sync:has(.status:not(.ok)) { order: 1; width: 100%; padding-block: 5px; }
-.status:not(.ok) { padding: 5px 8px; border-radius: 9px; background: var(--subtle); }
+.sync:has(.status:not(.ok, .pending)) { order: 1; width: 100%; padding-block: 5px; }
+.status:not(.ok, .pending) { padding: 5px 8px; border-radius: 9px; background: var(--subtle); }
 .status.warn { color: var(--warn); background: var(--warn-bg); }
 .status.bad { background: var(--bad-bg); }
 .settings-btn, .nav, .icon, .sheet-x {
@@ -492,6 +492,7 @@ body:has(.sheet) { overflow: hidden; }
   .mast-inner { padding: 12px 24px; gap: 0 12px; min-height: 76px; }
   .brand { font-size: 20px; }
   .brand img { width: 36px; height: 36px; }
+  .sync { min-width: 122px; } /* fits the pending text, so the tabs stay put while saving */
   .tabs { position: static; flex: 1; height: auto; border: 0; box-shadow: none; padding: 0; gap: 5px; }
   .tabs button { flex: 0 1 auto; height: 44px; flex-direction: row; gap: 7px; padding: 0 13px; font-size: 15px; }
   .tabs button.on { background: var(--tint); }

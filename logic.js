@@ -93,6 +93,20 @@ export function slotActive(student, slot, iso) {
 
 export const slotKey = (studentId, date, time) => `${studentId}|${date}|${time}`;
 
+/** One id per slot and date, so marking the same lesson twice or on two devices stores one record. */
+export const slotLessonId = (studentId, date, time) => `${studentId}_${date}_${time}`;
+
+export const findSlotLesson = (lessons, studentId, date, time) =>
+  lessons.find((l) => l.studentId === studentId && l.slotDate === date && l.slotTime === time);
+
+/** Whether the student's weekly schedule still has a lesson at this date and time. */
+export const hasSlot = (student, date, time) =>
+  (student.slots || []).some((s) => s.weekday === weekday(date) && s.time === time && slotActive(student, s, date));
+
+/** A recorded lesson keeps its price. Until then the student's current price applies. */
+export const lessonPrice = (lesson, student) =>
+  lesson && lesson.status !== 'scheduled' ? lesson.price : Number(student.price) || 0;
+
 export const isMoved = (lesson) =>
   !!lesson.slotDate && (lesson.slotDate !== lesson.date || lesson.slotTime !== lesson.time);
 
