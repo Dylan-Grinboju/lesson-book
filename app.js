@@ -560,9 +560,9 @@ function renderEntry(e, color) {
     const notice = l.notice ? noticeLabel(l.notice) : '';
     const charge = isBillable(l) ? `${m(l.price)} לחיוב` : 'ללא חיוב';
     const preview = l.cancellationNote ? `<bdi>${esc(l.cancellationNote)}</bdi>` : '';
-    note = [charge, esc(notice), tag, preview].filter(Boolean).join(' · ');
+    note = `<span>${[charge, esc(notice), tag].filter(Boolean).join(' · ')}${preview && ' ·'}</span> ${preview}`;
   }
-  const who = `<span class="who"><b>${esc(s.name)}</b><small>${note}</small></span>`;
+  const who = `<span class="who"><b><bdi>${esc(s.name)}</bdi></b><small>${note}</small></span>`;
   const ticket = pending
     ? `<div class="entry">
         <div class="line">${who}</div>
@@ -617,7 +617,7 @@ function renderMonth() {
     html += `<div class="bill${r.receipt ? ' complete' : ''}">
       <div class="bill-line">
         <button class="bill-title" data-act="bill-expand" aria-expanded="${open}" data-id="${esc(id)}">
-          <span class="who"><b>${esc(r.student.name)} ${icon('down')}</b>
+          <span class="who"><b><bdi>${esc(r.student.name)}</bdi> ${icon('down')}</b>
             <small>${items.join(' · ')}</small>${mixed}</span>
           <strong>${m(r.total)}</strong>
         </button>
@@ -663,8 +663,8 @@ function renderIncome() {
     .join('')}</div>
   <details class="extras" ${S.extraDraft.amount || S.extraDraft.note ? 'open' : ''}>
     <summary>${icon('plus')} הכנסות נוספות <span>${m(extras.total)}</span></summary>
-    ${extras.list.map((e) => `<div class="extra-row"><span>${esc(e.note || 'הכנסה נוספת')}</span>${m(e.amount)}
-      <button class="icon" data-act="income-del" data-id="${esc(e.id)}" aria-label="מחיקה">${icon('close')}</button></div>`).join('')}
+    ${extras.list.map((e) => `<div class="extra-row"><span><bdi>${esc(e.note || 'הכנסה נוספת')}</bdi></span>${m(e.amount)}
+      <button class="icon" data-act="income-del" data-id="${esc(e.id)}" aria-label="מחיקת ${esc(e.note || 'הכנסה נוספת')}, ${money(e.amount)}">${icon('close')}</button></div>`).join('')}
     <div class="extra-add">
       <input data-extra="note" aria-label="תיאור ההכנסה (לא חובה)" placeholder="תיאור (לא חובה)" value="${esc(S.extraDraft.note)}" autocomplete="off">
       <input data-extra="amount" aria-label="סכום בשקלים" type="number" inputmode="numeric" min="0" placeholder="סכום ₪" value="${esc(S.extraDraft.amount)}">
@@ -675,7 +675,7 @@ function renderIncome() {
   if (rows.length) {
     html += `<table class="table"><thead><tr><th>תלמיד</th><th>שיעורים</th><th>סכום</th></tr></thead><tbody>${[...rows]
       .sort((a, b) => b.total - a.total)
-      .map((r) => `<tr><td>${esc(r.student.name)}</td><td>${num(r.count)}</td><td>${m(r.total)}</td></tr>`)
+      .map((r) => `<tr><td><bdi>${esc(r.student.name)}</bdi></td><td>${num(r.count)}</td><td>${m(r.total)}</td></tr>`)
       .join('')}</tbody></table>`;
   } else {
     html += `<p class="muted empty">אין שיעורים שהתקיימו בחודש הזה</p>`;
@@ -690,7 +690,7 @@ function renderStudents() {
   let html = `<header class="bar"><div class="title"><h1>תלמידים</h1><p class="period">${active.length} תלמידים פעילים</p></div>
     <button class="link" data-act="student-new">${icon('plus')} הוספת תלמיד</button></header>`;
   const row = (s) => `<button class="srow" data-act="student-open" data-id="${esc(s.id)}">
-      <span class="initial" aria-hidden="true">${esc(Array.from(s.name.trim())[0])}</span><span class="who"><b>${esc(s.name)}</b><small>${esc(slotsSummary(s, t)) || 'אין שעה קבועה'}</small></span>
+      <span class="initial" aria-hidden="true">${esc(Array.from(s.name.trim())[0])}</span><span class="who"><b><bdi>${esc(s.name)}</bdi></b><small>${esc(slotsSummary(s, t)) || 'אין שעה קבועה'}</small></span>
       <span class="meta">${m(s.price)}<small>${payLabel(s.defaultPay)}</small></span>${icon('left')}</button>`;
   html += active.map(row).join('') || `<p class="muted empty">עוד אין תלמידים</p>`;
   if (archived.length) {
@@ -709,7 +709,7 @@ function renderStudentEdit() {
     .filter(({ s }) => !s.to || s.to > t)
     .sort((a, b) => a.s.weekday - b.s.weekday || a.s.time.localeCompare(b.s.time));
   let html = `<header class="bar"><button class="nav" data-act="student-back" aria-label="חזרה">${icon('right')}</button>
-    <div class="title"><h1>${d.id ? esc(d.name || 'תלמיד') : 'תלמיד חדש'}</h1></div></header>
+    <div class="title"><h1>${d.id ? `<bdi>${esc(d.name || 'תלמיד')}</bdi>` : 'תלמיד חדש'}</h1></div></header>
   <div class="form">
     <label class="field"><span>שם</span><input data-field="name" value="${esc(d.name)}" autocomplete="off"></label>
     <label class="field"><span>מחיר לשיעור (₪)</span><input data-field="price" type="number" inputmode="numeric" min="0" value="${esc(d.price)}"></label>
@@ -781,7 +781,7 @@ function renderSheet() {
   if (sh.type === 'entry') {
     const e = sh.entry;
     const l = e.lesson;
-    const title = `${esc(e.student.name)} · ${dayLabel(e.kind === 'movedAway' ? l.date : e.date)} ${num(e.kind === 'movedAway' ? l.time : e.time)}`;
+    const title = `<bdi>${esc(e.student.name)}</bdi> · ${dayLabel(e.kind === 'movedAway' ? l.date : e.date)} ${num(e.kind === 'movedAway' ? l.time : e.time)}`;
     const target = e.kind === 'movedAway' ? { ...e, kind: 'lesson', date: l.date, time: l.time } : e;
     const btns = ['<button class="secondary" data-act="sheet-move">שינוי מועד השיעור</button>'];
     const held = l?.status === 'held';
@@ -811,7 +811,7 @@ function renderSheet() {
       }
       return `<div class="days">${chips.join('')}</div>`;
     };
-    body = `<h3>${esc(e.student.name)}: לאיזה מועד?</h3>
+    body = `<h3><bdi>${esc(e.student.name)}</bdi>: לאיזה מועד?</h3>
       <p class="sub">במקום ${dayLabel(e.date)} · ${num(e.time)}</p>
       <div class="wk">${start === weekStart(today()) ? 'השבוע' : `שבוע ${num(shortDate(start))}`}</div>${week(start)}
       <div class="wk">${start === weekStart(today()) ? 'שבוע הבא' : `שבוע ${num(shortDate(addDays(start, 7)))}`}</div>${week(addDays(start, 7))}
@@ -828,7 +828,7 @@ function renderSheet() {
     const legacy = sh.notice && selected < 0
       ? `<button class="link" data-act="absent-notice" aria-label="הסרת זמן ההודעה הקודם">${esc(noticeLabel(sh.notice))} ${icon('close')}</button>` : '';
     body = `<h3>${lesson?.status === 'absent' ? 'עריכת ביטול' : 'ביטול שיעור'}</h3>
-      <p class="sub">${esc(student.name)} · ${dayLabel(date)} · ${num(time)}</p>
+      <p class="sub"><bdi>${esc(student.name)}</bdi> · ${dayLabel(date)} · ${num(time)}</p>
       ${lesson?.status === 'absent' ? `<p class="muted small">הביטול נשמר ${isBillable(lesson) ? 'עם חיוב' : 'ללא חיוב'}</p>` : ''}
       <fieldset class="notice-time">
         <legend>כמה זמן מראש נמסרה הודעה?</legend>
