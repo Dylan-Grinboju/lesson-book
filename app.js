@@ -45,6 +45,7 @@ const activeStudents = () =>
   S.data.students.filter((s) => !s.archivedAt).sort((a, b) => a.name.localeCompare(b.name, 'he'));
 const dayLabel = (iso) => `${DAYS[weekday(iso)]} ${shortDate(iso)}`;
 const lessonsCount = (n) => (n === 1 ? 'שיעור אחד' : `${n} שיעורים`);
+const studentsCount = (n) => (n === 1 ? 'תלמיד אחד' : `${n} תלמידים`);
 const payLabel = (pay) => (pay === 'cash' ? 'מזומן' : 'סוף חודש');
 const NOTICE_PICKS = [
   { amount: 1, unit: 'hours' },
@@ -77,14 +78,21 @@ function lessonChange(before, after) {
 }
 
 let toastTimer;
+let toastOrigin; // the control that led to the message; undo returns the focus there
 function showToast(text, undo) {
   clearTimeout(toastTimer);
   S.toast = { text, undo };
+  toastOrigin = sheetOpener || document.activeElement;
   renderToast();
-  toastTimer = setTimeout(() => {
-    S.toast = null;
-    renderToast();
-  }, 5000);
+  toastTimer = setTimeout(hideToast, 5000);
+}
+function hideToast() {
+  if (root.querySelector('.toast :focus')) {
+    toastTimer = setTimeout(hideToast, 1000);
+    return;
+  }
+  S.toast = null;
+  renderToast();
 }
 
 // ---------- lesson actions ----------
@@ -172,7 +180,7 @@ function addExtra(studentId, date, time) {
   const l = { id: newId(), studentId, slotDate: null, slotTime: null, date, time, status: 'scheduled', pay: null, price: s.price };
   const previousDay = S.day;
   S.day = date;
-  commit([lessonChange(null, l)], `נוסף שיעור ל${s.name}`, previousDay);
+  commit([lessonChange(null, l)], `נוסף שיעור ל${/^[א-ת]/.test(s.name) ? '' : '־'}${s.name}`, previousDay);
 }
 
 // ---------- month-end actions ----------
@@ -198,8 +206,13 @@ function confirmPaidAmount(studentId) {
 
 // ---------- extra income ----------
 
+let incomeToast; // the message about the income just added
+
 function addExtraIncome() {
   const amount = Number(S.extraDraft.amount);
+  // Enter held or pressed again right after adding must not replace the undo message.
+  const untouched = !S.extraDraft.amount && !S.extraDraft.note && !root.querySelector('[data-extra="amount"]')?.validity.badInput;
+  if (untouched && S.toast && S.toast === incomeToast) return;
   if (!S.extraDraft.amount || !(amount > 0)) return showToast('צריך למלא סכום');
   const doc = {
     id: newId(),
@@ -210,6 +223,7 @@ function addExtraIncome() {
   };
   S.extraDraft = { note: '', amount: '' };
   commit([{ col: 'extraIncome', id: doc.id, before: null, after: doc }], `נוספה הכנסה של ${money(amount)}`);
+  incomeToast = S.toast;
 }
 
 function deleteExtraIncome(id) {
@@ -456,7 +470,9 @@ async function importBackup(file) {
     const counts = COLLECTIONS.map(c => data[c].length);
     const staged = S.backend.mode === 'cloud' && items.length > RESTORE_LIMIT;
     b.message = '';
-    if (!confirm(`לשחזר ${counts[0]} תלמידים, ${counts[1]} שיעורים, ${counts[2]} חיובים ו־${counts[3]} הכנסות נוספות? רשומות קיימות עם אותו מזהה יוחלפו.` +
+    const bills = counts[2] === 1 ? 'חיוב אחד' : `${counts[2]} חיובים`;
+    const extras = counts[3] === 1 ? 'והכנסה נוספת אחת' : `ו־${counts[3]} הכנסות נוספות`;
+    if (!confirm(`לשחזר ${studentsCount(counts[0])}, ${lessonsCount(counts[1])}, ${bills} ${extras}? רשומות קיימות עם אותו מזהה יוחלפו.` +
       (staged ? '\nהשחזור יבוצע בשלבים. בחרו שוב באותו קובץ למחרת כדי להמשיך.' : ''))) return;
     b.message = 'משחזר מהקובץ…';
     render();
@@ -628,7 +644,7 @@ function renderEntry(e, color) {
           <button class="attend no" data-act="cancel-lesson" ${attrs} aria-label="ביטול · ${esc(s.name)}">${icon('close')} ביטול</button>
         </div>
       </div>`
-    : `<button class="entry line" data-act="entry-menu" ${attrs}>${who}${chip}</button>`;
+    : `<button class="entry line" data-act="entry-menu" ${attrs}>${l.status === 'held' ? '<span class="sr-only">הגיע</span>' : ''}${who}${chip}</button>`;
   return `<article class="session ${[tone, type].filter(Boolean).join(' ')}" data-row="${esc(key)}">
     <span class="time">${num(e.time)}</span><span class="rail">${marker}</span>${ticket}
   </article>`;
@@ -747,7 +763,7 @@ function renderStudents() {
   const t = today();
   const active = activeStudents();
   const archived = S.data.students.filter((s) => s.archivedAt).sort((a, b) => a.name.localeCompare(b.name, 'he'));
-  let html = `<header class="bar"><div class="title"><h1>תלמידים</h1><p class="period">${active.length} תלמידים פעילים</p></div>
+  let html = `<header class="bar"><div class="title"><h1>תלמידים</h1><p class="period">${active.length === 1 ? 'תלמיד פעיל אחד' : `${active.length} תלמידים פעילים`}</p></div>
     <button class="link" data-act="student-new">${icon('plus')} הוספת תלמיד</button></header>`;
   const row = (s) => `<button class="srow" data-act="student-open" data-id="${esc(s.id)}">
       <span class="initial" aria-hidden="true">${esc(Array.from(s.name.trim())[0])}</span><span class="who"><b><bdi>${esc(s.name)}</bdi></b><small>${esc(slotsSummary(s, t)) || 'אין שעה קבועה'}</small></span>
@@ -806,7 +822,7 @@ function renderStudentEdit() {
 
 function renderSettings() {
   const u = S.user;
-  const counts = `${S.data.students.length} תלמידים · ${S.data.lessons.length} שיעורים`;
+  const counts = `${studentsCount(S.data.students.length)} · ${lessonsCount(S.data.lessons.length)}`;
   let html = `<header class="bar"><button class="nav" data-act="settings-back" aria-label="חזרה">${icon('right')}</button>
     <div class="title"><h1>הגדרות וגיבוי</h1></div></header><div class="form">`;
   if (S.backend.mode === 'cloud') {
@@ -868,7 +884,7 @@ function renderSheet() {
       for (let i = 0; i < 7; i++) {
         const d = addDays(from, i);
         const cls = [sh.date === d ? 'sel' : '', d === e.date ? 'orig' : ''].join(' ').trim();
-        chips.push(`<button class="${cls}" data-act="move-date" data-date="${d}"><b>${DAYS_SHORT[i]}</b>${num(shortDate(d))}</button>`);
+        chips.push(`<button class="${cls}" data-act="move-date" data-date="${d}" aria-pressed="${sh.date === d}"><b>${DAYS_SHORT[i]}</b>${num(shortDate(d))}</button>`);
       }
       return `<div class="days">${chips.join('')}</div>`;
     };
@@ -1048,7 +1064,6 @@ function render() {
   const mast = root.querySelector('.mast');
   const focused = document.activeElement;
   const wasOpen = !!overlay.firstChild;
-  const sameScreen = main.className === S.view;
   update(root.querySelector('.tabs'), navigation());
   update(root.querySelector('.sync'), statusLine());
   root.querySelector('.settings-btn').hidden = ['settings', 'student'].includes(S.view);
@@ -1068,15 +1083,26 @@ function render() {
   }
   renderToast();
   if (wasOpen && !S.sheet) {
-    sheetOpener?.focus({ preventScroll: true });
+    focusAgain(sheetOpener);
     sheetOpener = null;
   } else if (!wasOpen && S.sheet) {
     sheetOpener = focused;
-  } else if (sameScreen && !focused.isConnected && focused.matches('button[data-act]')) {
-    const replacement = [...root.querySelectorAll('button[data-act]')].find(btn =>
-      Object.keys(focused.dataset).every(key => btn.dataset[key] === focused.dataset[key]));
-    replacement?.focus({ preventScroll: true });
+  } else if ((!focused.isConnected || focused.hidden) && focused.matches('button[data-act], h1')) {
+    focusAgain(focused.dataset.act === 'undo' ? toastOrigin : focused);
   }
+}
+
+/** Focus the same control after a redraw, or another one on the same lesson, or the screen's heading. */
+function focusAgain(el) {
+  const buttons = [...root.querySelectorAll('button[data-act]:not([hidden], :disabled)')].filter(btn => btn.getClientRects().length);
+  const { key } = el?.dataset ?? {};
+  let target = el?.dataset?.act && (buttons.find(btn => Object.keys(el.dataset).every(k => btn.dataset[k] === el.dataset[k])) ||
+    (key && buttons.find(btn => btn.dataset.key === key)));
+  if (!target) {
+    target = root.querySelector('main h1');
+    target?.setAttribute('tabindex', '-1');
+  }
+  target?.focus({ preventScroll: true });
 }
 
 let sheetOpener;
@@ -1176,7 +1202,7 @@ const actions = {
   'move-date': (el) => (S.sheet.date = el.dataset.date),
   'move-save': () => {
     const { target, date, time } = S.sheet;
-    if (!date || !time) return;
+    if (!date || !time) return showToast('צריך לבחור תאריך ושעה');
     S.sheet = null;
     moveLesson(target, date, time);
   },
@@ -1187,7 +1213,7 @@ const actions = {
   },
   'extra-save': () => {
     const { studentId, date, time } = S.sheet;
-    if (!studentId || !date || !time) return;
+    if (!studentId || !date || !time) return showToast('צריך לבחור תאריך ושעה');
     S.sheet = null;
     S.view = 'week';
     addExtra(studentId, date, time);
@@ -1269,6 +1295,14 @@ document.addEventListener('keydown', (ev) => {
     S.sheet = null;
     render();
   }
+  if (ev.key === 'Enter' && ev.target.dataset?.extra && !ev.isComposing && !ev.repeat) {
+    ev.preventDefault();
+    const draft = S.extraDraft;
+    addExtraIncome();
+    render();
+    // After adding, leaving the field lets the new row appear.
+    root.querySelector(S.extraDraft !== draft ? '[data-act="income-add"]' : '[data-extra="amount"]').focus({ preventScroll: true });
+  }
 });
 
 root.addEventListener('click', async (ev) => {
@@ -1296,7 +1330,15 @@ root.addEventListener('input', (ev) => {
   if (el.dataset.extra) S.extraDraft[el.dataset.extra] = el.value;
   if (el.dataset.sheet && S.sheet) {
     S.sheet[el.dataset.sheet] = el.value;
-    if (el.dataset.sheet === 'date' && S.sheet.type === 'move') render(); // keep the day chips in step
+    if (el.dataset.sheet === 'date' && S.sheet.type === 'move') {
+      // Keep the day chips in step without replacing the field she is typing in.
+      for (const chip of root.querySelectorAll('.days button')) {
+        const on = chip.dataset.date === el.value;
+        chip.classList.toggle('sel', on);
+        chip.setAttribute('aria-pressed', on);
+      }
+      markup.delete(root.querySelector('#overlay'));
+    }
   }
 });
 
