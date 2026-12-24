@@ -43,6 +43,16 @@ test('a changed weekly time waits a week when today\'s lesson was already record
   assert.equal(slotStart({ ...added, weekday: 5 }, [ended, added], [lesson], TODAY), TODAY);
 });
 
+test('only the slot that replaces a recorded lesson waits a week', () => {
+  const at = (time, more = {}) => ({ id: time, weekday: 4, time, from: null, to: null, ...more });
+  const ended = (time) => at(time, { from: '2026-10-04', to: TODAY });
+  const recorded = [{ slotDate: TODAY, slotTime: '15:00' }];
+  const starts = (added, slots) => added.map((s) => slotStart(s, [...slots, ...added], recorded, TODAY));
+  assert.deepEqual(starts([at('15:30'), at('19:30')], [ended('15:00'), ended('19:00')]), ['2026-12-25', TODAY]);
+  assert.deepEqual(starts([at('19:30')], [ended('15:00'), ended('19:00')]), [TODAY], '15:00 was only removed');
+  assert.deepEqual(starts([at('20:00')], [ended('15:00'), at('15:30', { from: '2026-12-25' })]), [TODAY], '15:00 was already replaced');
+});
+
 test('saving a form writes only the fields that were edited in it', () => {
   const base = { name: 'רון', price: 100, notes: '', parent1Name: 'דנה' };
   const stored = { id: 'ron', ...base, price: 120, phone: '050' };

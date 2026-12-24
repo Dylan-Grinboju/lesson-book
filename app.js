@@ -263,9 +263,16 @@ function draftProblem() {
   if (!(Number(S.draft.price) >= 0) || S.draft.price === '') return 'צריך למלא מחיר לשיעור';
 }
 
+/** A weekday picked without a time is not a slot yet, so saving must not drop it silently. */
+function confirmNoSlot() {
+  const { touched, time, weekday: wd } = S.draft.newSlot;
+  return !touched || !!time || confirm(`לא נבחרה שעה לשיעור הקבוע ביום ${DAYS[wd]}.\nלשמור בלי השיעור הזה?`);
+}
+
 function saveStudent() {
   const problem = draftProblem();
   if (problem) return showToast(problem);
+  if (!confirmNoSlot()) return;
   const before = studentById(S.draft.id) || null;
   const doc = draftStudent();
   if (!equal(before, doc)) commit([{ col: 'students', id: doc.id, before, after: doc }]);
@@ -285,6 +292,7 @@ function archiveStudent(on) {
   } else {
     const problem = draftProblem();
     if (problem) return showToast(problem);
+    if (!confirmNoSlot()) return;
   }
   const doc = draftStudent();
   const after = on ? { ...doc, archivedAt: today() } : restoreStudent(doc, today(), newId);

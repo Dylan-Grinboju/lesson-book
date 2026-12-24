@@ -94,11 +94,22 @@ export function slotActive(student, slot, iso) {
 /**
  * First day of a fixed slot added on `iso`. When it replaces a slot that ended the same day and whose
  * lesson was already recorded, it starts the next day, so that day does not get a second lesson.
+ * Each ended slot is replaced by the added one closest in time. Other added slots start on `iso`.
  */
 export function slotStart(slot, slots, lessons, iso) {
-  const replaced = weekday(iso) === slot.weekday && slots.some((s) =>
-    s.weekday === slot.weekday && s.to === iso && lessons.some((l) => l.slotDate === iso && l.slotTime === s.time));
-  return replaced ? addDays(iso, 1) : iso;
+  if (weekday(iso) !== slot.weekday) return iso;
+  const next = addDays(iso, 1);
+  const sameDay = slots.filter((s) => s.weekday === slot.weekday);
+  const ended = sameDay.filter((s) => s.to === iso && !(s.from > iso));
+  const added = sameDay.filter((s) => !s.to && (!s.from || s.from === next));
+  const minutes = ({ time }) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  const gap = ([a, b]) => Math.abs(minutes(a) - minutes(b));
+  const replaced = new Map();
+  for (const [a, b] of added.flatMap((s) => ended.map((old) => [s, old])).sort((x, y) => gap(x) - gap(y))) {
+    if (!replaced.has(a) && ![...replaced.values()].includes(b)) replaced.set(a, b);
+  }
+  const old = replaced.get(slot);
+  return old && lessons.some((l) => l.slotDate === iso && l.slotTime === old.time) ? next : iso;
 }
 
 /**
