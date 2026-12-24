@@ -91,6 +91,58 @@ export function slotActive(student, slot, iso) {
   return true;
 }
 
+/**
+ * First day of a fixed slot added in the student form. A slot that replaces one removed in the same edit
+ * starts on `iso`, unless that one's lesson was already recorded that day or it had not started yet. Then
+ * it starts the next day, so the day does not get a second lesson. The closest times replace each other.
+ */
+export function slotStart(slot, slots, lessons, iso) {
+  if (weekday(iso) !== slot.weekday) return iso;
+  const sameDay = slots.filter((s) => s.weekday === slot.weekday);
+  const minutes = ({ time }) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  const gap = ([a, b]) => Math.abs(minutes(a) - minutes(b));
+  const replaced = new Map();
+  sameDay.filter((s) => !s.from)
+    .flatMap((added) => sameDay.filter((s) => s.removed).map((old) => [added, old]))
+    .sort((x, y) => gap(x) - gap(y))
+    .forEach(([added, old]) => {
+      if (!replaced.has(added) && ![...replaced.values()].includes(old)) replaced.set(added, old);
+    });
+  const old = replaced.get(slot);
+  const waits = old && (old.from > iso || lessons.some((l) => l.slotDate === iso && l.slotTime === old.time));
+  return waits ? addDays(iso, 1) : iso;
+}
+
+/**
+ * An archived student back in the list from `iso`. Open slots end on the archive date and continue as
+ * new ones from `iso`, so the weeks in between stay empty.
+ */
+export function restoreStudent(student, iso, newId) {
+  const left = student.archivedAt;
+  const restored = { ...student, archivedAt: null };
+  if (!left || left >= iso) return restored;
+  restored.slots = (student.slots || []).flatMap((slot) => {
+    if (slot.to && slot.to <= left) return [slot];
+    const continues = !slot.to || slot.to > iso;
+    if (slot.from >= left) return continues ? [{ ...slot, from: slot.from > iso ? slot.from : iso }] : [];
+    const before = { ...slot, to: left };
+    return continues ? [before, { ...slot, id: newId(), from: iso }] : [before];
+  });
+  return restored;
+}
+
+/** The stored document with only the fields that differ between `base` and `edited`. */
+export function mergeEdits(stored, base, edited) {
+  if (!stored) return edited;
+  const doc = { ...stored };
+  for (const key of new Set([...Object.keys(base), ...Object.keys(edited)])) {
+    if (JSON.stringify(edited[key]) === JSON.stringify(base[key])) continue;
+    if (edited[key] === undefined) delete doc[key];
+    else doc[key] = edited[key];
+  }
+  return doc;
+}
+
 export const slotKey = (studentId, date, time) => `${studentId}|${date}|${time}`;
 
 /** One id per slot and date, so marking the same lesson twice or on two devices stores one record. */

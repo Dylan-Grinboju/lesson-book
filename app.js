@@ -3,6 +3,7 @@ import { localBackend, cloudBackend, COLLECTIONS } from './store.js';
 import { changes, equal, RESTORE_LIMIT } from './snapshots.js';
 import {
   DAYS, DAYS_SHORT, toISO, addDays, weekday, weekStart, monthOf, addMonths, shortDate, monthLabel,
+  slotStart, restoreStudent, mergeEdits,
   defaultBillMonth, money, monthExtras, noticeLabel, cancelledLesson, isBillable, moveLabel,
   weekAgenda, monthSummary, yearByMonth, toggleBillStep, slotsSummary, isMoved, lessonTone, lessonPrice, findSlotLesson, slotLessonId, hasSlot,
 } from './logic.js';
@@ -220,44 +221,72 @@ function openStudent(id) {
   S.draft = s
     ? JSON.parse(JSON.stringify(s))
     : { id: null, name: '', phone: '', price: '', defaultPay: 'month', notes: '', slots: [] };
-  S.draft.newSlot = { weekday: weekday(today()), time: '16:00' };
+  S.draft.base = studentFields(S.draft); // what the form opened with
+  S.draft.newSlot = { weekday: weekday(today()), time: '' };
   S.view = 'student';
   render();
   if (!s) root.querySelector('[data-field="name"]')?.focus();
 }
 
+/** Returns the reason when there is nothing to add. */
 function addDraftSlot() {
   const { weekday: wd, time } = S.draft.newSlot;
+  if (!time) return 'צריך לבחור שעה';
   S.draft.newSlot.touched = false;
-  if (!time) return;
-  if (S.draft.slots.some((s) => s.weekday === wd && s.time === time && (!s.to || s.to > today()))) return;
+  if (S.draft.slots.some((s) => s.weekday === wd && s.time === time && (!s.to || s.to > today()))) return 'השעה הזו כבר ברשימה';
   S.draft.slots.push({ id: newId(), weekday: wd, time, from: null });
 }
 
-function saveStudent() {
-  const d = S.draft;
-  const name = d.name.trim();
-  if (!name) return showToast('צריך למלא שם');
-  const price = Number(d.price);
-  if (!(price >= 0) || d.price === '') return showToast('צריך למלא מחיר לשיעור');
-  if (d.newSlot.touched) addDraftSlot();
-  const isNew = !d.id;
-  const before = isNew ? null : studentById(d.id);
-  const start = isNew ? weekStart(today()) : today();
+function studentFields(d) {
+  const t = today();
+  const lessons = S.data.lessons.filter((l) => l.studentId === d.id);
+  const start = (slot) => (d.id ? slotStart(slot, d.slots, lessons, t) : weekStart(t));
   const doc = {
-    id: d.id || newId(),
-    name,
+    name: d.name.trim(),
     phone: (d.phone || '').trim(),
-    price,
+    price: Number(d.price),
     defaultPay: d.defaultPay,
     notes: (d.notes || '').trim(),
     archivedAt: d.archivedAt || null,
-    slots: d.slots.map(({ id, weekday: wd, time, from, to }) => ({ id, weekday: wd, time, from: from || start, to: to || null })).filter((s) => !(s.to && s.to <= s.from)),
+    slots: d.slots.map((s) => ({ id: s.id, weekday: s.weekday, time: s.time, from: s.from || start(s), to: s.to || null })).filter((s) => !(s.to && s.to <= s.from)),
   };
   const parent1Name = d.parent1Name?.trim();
   const parent2Name = d.parent2Name?.trim();
   if (parent1Name) doc.parent1Name = parent1Name;
   if (parent2Name) doc.parent2Name = parent2Name;
+  return doc;
+}
+
+/** The student to store. Fields left alone in the form keep edits synced from another device. */
+function draftStudent() {
+  const d = S.draft;
+  if (d.newSlot.touched) addDraftSlot();
+  return mergeEdits(studentById(d.id), d.base, { id: d.id || newId(), ...studentFields(d) });
+}
+
+function leaveStudent() {
+  const d = S.draft;
+  const changed = d && ((d.newSlot.touched && d.newSlot.time) || !equal(d.base, studentFields(d)));
+  return !changed || confirm('לצאת בלי לשמור את השינויים?');
+}
+
+function draftProblem() {
+  if (!S.draft.name.trim()) return 'צריך למלא שם';
+  if (!(Number(S.draft.price) >= 0) || S.draft.price === '') return 'צריך למלא מחיר לשיעור';
+}
+
+/** A weekday picked without a time is not a slot yet, so saving must not drop it silently. */
+function confirmNoSlot() {
+  const { touched, time, weekday: wd } = S.draft.newSlot;
+  return !touched || !!time || confirm(`לא נבחרה שעה לשיעור הקבוע ביום ${DAYS[wd]}.\nלשמור בלי השיעור הזה?`);
+}
+
+function saveStudent() {
+  const problem = draftProblem();
+  if (problem) return showToast(problem);
+  if (!confirmNoSlot()) return;
+  const before = studentById(S.draft.id) || null;
+  const doc = draftStudent();
   if (!equal(before, doc)) commit([{ col: 'students', id: doc.id, before, after: doc }]);
   S.draft = null;
   S.view = 'students';
@@ -267,9 +296,19 @@ function saveStudent() {
 function archiveStudent(on) {
   const s = studentById(S.draft.id);
   if (!s) return;
-  if (on && !confirm(`להעביר את ${s.name} לארכיון?\nהשיעורים וההכנסות שכבר נרשמו יישמרו.`)) return;
-  const after = { ...s, archivedAt: on ? today() : null };
-  commit([{ col: 'students', id: s.id, before: s, after }], on ? `${s.name} הועבר/ה לארכיון` : `${s.name} חזר/ה לרשימה`);
+  if (on) {
+    if (!confirm(`להעביר את ${s.name} לארכיון?\nהשיעורים וההכנסות שכבר נרשמו יישמרו.`)) return;
+    // An invalid name or price never blocks archiving.
+    if (!S.draft.name.trim()) S.draft.name = S.draft.base.name;
+    if (draftProblem()) S.draft.price = S.draft.base.price;
+  } else {
+    const problem = draftProblem();
+    if (problem) return showToast(problem);
+    if (!confirmNoSlot()) return;
+  }
+  const doc = draftStudent();
+  const after = on ? { ...doc, archivedAt: today() } : restoreStudent(doc, today(), newId);
+  commit([{ col: 'students', id: s.id, before: s, after }], on ? `${after.name} הועבר/ה לארכיון` : `${after.name} חזר/ה לרשימה`);
   S.draft = null;
   S.view = 'students';
   render();
@@ -734,10 +773,10 @@ function renderStudentEdit() {
     </div>
     <div class="field"><span>שעות קבועות</span>
       ${slots.map(({ s, i }) => `<div class="slot-row"><span>${DAYS[s.weekday]} ${num(s.time)}</span>
-        <button class="icon" data-act="slot-remove" data-i="${i}" aria-label="הסרה">${icon('close')}</button></div>`).join('') || '<p class="muted small">אין עדיין</p>'}
+        <button class="icon" data-act="slot-remove" data-i="${i}" aria-label="הסרת יום ${DAYS[s.weekday]} בשעה ${esc(s.time)}">${icon('close')}</button></div>`).join('') || '<p class="muted small">אין עדיין</p>'}
       <div class="slot-add">
-        <select data-field="newSlot.weekday">${DAYS.map((name, i) => `<option value="${i}" ${d.newSlot.weekday === i ? 'selected' : ''}>${name}</option>`).join('')}</select>
-        <input type="time" data-field="newSlot.time" value="${esc(d.newSlot.time)}" step="300">
+        <select data-field="newSlot.weekday" aria-label="יום קבוע">${DAYS.map((name, i) => `<option value="${i}" ${d.newSlot.weekday === i ? 'selected' : ''}>${name}</option>`).join('')}</select>
+        <input type="time" data-field="newSlot.time" aria-label="שעה קבועה" value="${esc(d.newSlot.time)}" step="300">
         <button data-act="slot-add">הוספה</button>
       </div>
     </div>
@@ -1043,6 +1082,7 @@ function renderIfIdle() {
 
 const actions = {
   tab: (el) => {
+    if (!leaveStudent()) return;
     S.view = el.dataset.tab;
     S.sheet = null;
     S.draft = null;
@@ -1137,6 +1177,7 @@ const actions = {
   'student-new': () => openStudent(null),
   'student-open': (el) => openStudent(el.dataset.id),
   'student-back': () => {
+    if (!leaveStudent()) return;
     S.draft = null;
     S.view = 'students';
   },
@@ -1145,11 +1186,14 @@ const actions = {
   'student-unarchive': () => archiveStudent(false),
   'student-delete': deleteStudent,
   'draft-pay': (el) => (S.draft.defaultPay = el.dataset.pay),
-  'slot-add': addDraftSlot,
+  'slot-add': () => {
+    const problem = addDraftSlot();
+    if (problem) showToast(problem);
+  },
   'slot-remove': (el) => {
     const slot = S.draft.slots[Number(el.dataset.i)];
     if (!slot.from) S.draft.slots.splice(Number(el.dataset.i), 1);
-    else slot.to = today();
+    else Object.assign(slot, { to: today(), removed: true }); // `removed` stays in the form
   },
   'toggle-archived': () => (S.showArchived = !S.showArchived),
 
