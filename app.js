@@ -191,6 +191,8 @@ function confirmPaidAmount(studentId) {
 
 function addExtraIncome() {
   const amount = Number(S.extraDraft.amount);
+  // Enter held or pressed again right after adding must not replace the undo message.
+  if (S.toast?.undo && !S.extraDraft.amount && !S.extraDraft.note) return;
   if (!S.extraDraft.amount || !(amount > 0)) return showToast('צריך למלא סכום');
   const doc = {
     id: newId(),
