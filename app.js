@@ -189,10 +189,13 @@ function confirmPaidAmount(studentId) {
 
 // ---------- extra income ----------
 
+let incomeToast; // the message about the income just added
+
 function addExtraIncome() {
   const amount = Number(S.extraDraft.amount);
   // Enter held or pressed again right after adding must not replace the undo message.
-  if (S.toast?.undo && !S.extraDraft.amount && !S.extraDraft.note) return;
+  const untouched = !S.extraDraft.amount && !S.extraDraft.note && !root.querySelector('[data-extra="amount"]')?.validity.badInput;
+  if (untouched && S.toast && S.toast === incomeToast) return;
   if (!S.extraDraft.amount || !(amount > 0)) return showToast('צריך למלא סכום');
   const doc = {
     id: newId(),
@@ -203,6 +206,7 @@ function addExtraIncome() {
   };
   S.extraDraft = { note: '', amount: '' };
   commit([{ col: 'extraIncome', id: doc.id, before: null, after: doc }], `נוספה הכנסה של ${money(amount)}`);
+  incomeToast = S.toast;
 }
 
 function deleteExtraIncome(id) {
