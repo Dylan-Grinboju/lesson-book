@@ -338,7 +338,7 @@ function snapshotDate(entry) {
 async function dailyBackup() {
   const b = S.backup;
   const day = today();
-  if (!S.loaded || S.status.state !== 'synced' || b.busy || b.saving || b.attempt === day ||
+  if (!S.loaded || S.status.state !== 'synced' || S.refreshDue || b.busy || b.saving || b.attempt === day ||
       !COLLECTIONS.some(c => S.data[c].length)) return;
   b.attempt = day;
   b.saving = true;
@@ -1021,6 +1021,13 @@ function renderMain(main) {
 }
 
 function render() {
+  stale = false;
+  if (S.user && !S.loaded && S.status.state === 'error') {
+    root.innerHTML = `<div class="signin"><h1>יומן שיעורים</h1><p role="alert">טעינת היומן נכשלה: ${esc(S.status.message)}</p>
+      <button class="primary wide" onclick="location.reload()">נסיון נוסף</button>
+      <button class="secondary wide" data-act="signout">יציאה מהחשבון</button></div>`;
+    return;
+  }
   if (S.user === undefined || (S.user && !S.loaded)) {
     root.innerHTML = `<div class="loading" role="status"><img src="icons/icon.svg" width="44" height="44" alt="">טוען את היומן…</div>`;
     return;
@@ -1075,6 +1082,7 @@ function render() {
 let sheetOpener;
 
 // Data can change under an open form (sync); don't redraw it while she is typing.
+let stale = false; // a redraw was skipped
 function renderIfIdle() {
   const sync = root.querySelector('.sync');
   if (sync) update(sync, statusLine());
@@ -1083,8 +1091,21 @@ function renderIfIdle() {
     S.view === 'student' ||
     (S.sheet && S.sheet.type !== 'entry') ||
     (root.contains(focused) && focused.matches('input, textarea, select'));
-  if (!typing) render();
+  if (typing) stale = true;
+  else render();
 }
+
+// Catch up after she leaves the field, but only once the tap that moved the focus has done its work.
+let pressing = false;
+const catchUp = () => setTimeout(() => { if (stale && !pressing) renderIfIdle(); }, 50);
+addEventListener('pointerdown', () => (pressing = true), true);
+for (const type of ['pointerup', 'pointercancel']) {
+  addEventListener(type, () => {
+    pressing = false;
+    catchUp();
+  }, true);
+}
+root.addEventListener('focusout', catchUp);
 
 // ---------- events ----------
 
@@ -1229,7 +1250,9 @@ const actions = {
     }
   },
   signout: async () => {
-    if (!confirm('לצאת מהחשבון? הנתונים נשארים שמורים בענן.')) return;
+    if (!confirm(S.status.state === 'synced'
+      ? 'לצאת מהחשבון? הנתונים נשארים שמורים בענן.'
+      : 'לצאת מהחשבון? ייתכן שיש שינויים שעוד לא הגיעו לענן. כדאי להתחבר לאינטרנט ולחכות לסימון ״מסונכרן״ לפני היציאה.')) return;
     await S.backend.signOut();
     S.view = 'week';
   },
@@ -1254,8 +1277,12 @@ root.addEventListener('click', async (ev) => {
   const fn = actions[el.dataset.act];
   if (!fn) return;
   ev.preventDefault();
-  await fn(el);
-  render();
+  const done = fn(el);
+  const view = S.view;
+  await done;
+  // She may have moved on to another screen and be typing there.
+  if (S.view === view) render();
+  else renderIfIdle();
 });
 
 root.addEventListener('input', (ev) => {
@@ -1295,37 +1322,52 @@ async function start() {
     S.status = s;
     if (s.state === 'synced') dailyBackup();
     if (S.loaded) renderIfIdle();
+    else if (S.user && s.state === 'error') render();
   });
+  const onData = (data) => {
+    S.data = data;
+    const first = !S.loaded;
+    S.loaded = true;
+    if (first) render();
+    else renderIfIdle();
+  };
   let unsub = null;
   S.backend.onUser((user) => {
     unsub?.();
     unsub = null;
     S.user = user || null;
     S.loaded = false;
+    S.refreshDue = false;
     S.backup = {};
     S.toast = S.sheet = S.draft = null;
     S.view = 'week';
-    if (user) {
-      unsub = S.backend.subscribe(user.uid, (data) => {
-        S.data = data;
-        const first = !S.loaded;
-        S.loaded = true;
-        if (first) render();
-        else renderIfIdle();
-      });
-    }
+    if (user) unsub = S.backend.subscribe(user.uid, onData);
     render();
   });
 
-  // Refresh "today" when the app comes back to the foreground on a new day.
+  // Follow the calendar when the app stays open or comes back on a new day. Dates she picked herself stay.
   let lastDay = today();
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || today() === lastDay) return;
-    if (S.day === lastDay) S.day = today();
-    lastDay = today();
-    dailyBackup();
-    renderIfIdle();
-  });
+  const followCalendar = () => {
+    if (document.visibilityState !== 'visible') return;
+    const day = today();
+    if (day !== lastDay) {
+      // A focused field holds back the redraw, so income typed now belongs to the month still on screen.
+      const typing = S.view === 'income' && document.activeElement?.matches('input, textarea, select');
+      if (S.day === lastDay) S.day = day;
+      if (S.billMonth === defaultBillMonth(lastDay)) S.billMonth = defaultBillMonth(day);
+      if (S.incomeMonth === monthOf(lastDay) && !typing && !S.extraDraft.amount && !S.extraDraft.note) S.incomeMonth = monthOf(day);
+      lastDay = day;
+      S.refreshDue = !!S.user;
+      renderIfIdle();
+    }
+    // Once a day, wait for the server again, so the new day's snapshot never stores yesterday's data.
+    // A backup still being written, or stuck without a connection, finishes first.
+    if (!S.refreshDue || S.backup.busy || S.backup.saving) return;
+    S.refreshDue = false;
+    unsub = S.backend.subscribe(S.user.uid, onData, true);
+  };
+  document.addEventListener('visibilitychange', followCalendar);
+  setInterval(followCalendar, 60000);
 }
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

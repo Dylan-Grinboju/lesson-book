@@ -24,8 +24,9 @@ self.addEventListener('activate', (e) => {
 
 function networkFirst(req) {
   // no-cache: always ask GitHub Pages if the file changed (it otherwise lets the browser reuse a copy for 10 minutes).
-  const fromNet = fetch(req, { cache: 'no-cache' }).then((res) => {
-    if (res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
+  const fromNet = fetch(req, { cache: 'no-cache' }).then(async (res) => {
+    if (!res.ok) return (await cached()) || res; // a short outage at the host should not take the app down
+    caches.open(CACHE).then((c) => c.put(req, res.clone()));
     return res.clone();
   });
   const timeout = new Promise((resolve) => setTimeout(resolve, 3000));
