@@ -1,6 +1,7 @@
 // Two interchangeable backends with the same shape:
 //   onUser(cb)          -> cb(user | null); the local backend always reports a local "user"
-//   subscribe(uid, cb)  -> cb({ students, lessons, bills, extraIncome }) on every change
+//   subscribe(uid, cb, refresh) -> cb({ students, lessons, bills, extraIncome }) on every change;
+//                          refresh re-attaches the current user's listeners and keeps tracking queued writes
 //   onStatus(cb)        -> cb({ state: 'local' | 'synced' | 'pending' | 'error', at?, message? })
 //   put(col, doc), del(col, id), putMany([[col, doc], ...])
 // The cloud backend keeps an offline copy on the phone (Firestore persistent cache), so writes
@@ -83,17 +84,20 @@ export function firestoreBackend(fs, db, authMod, auth) {
   let uid = null;
   let unsubs = [];
   const statusSubs = new Set();
-  let meta = {};
+  let account = {}; // replaced when the signed-in user changes
+  let meta = {}; // replaced whenever the listeners are
   let pending = 0;
   let status = { state: 'pending' };
   let lastError = null;
+  let listenerError = null; // a failed listener never recovers, so a later write must not hide it
 
   const setStatus = (s) => {
     status = s;
     statusSubs.forEach((cb) => cb(status));
   };
   const recompute = () => {
-    if (lastError) return setStatus({ state: 'error', message: lastError });
+    const message = listenerError || lastError;
+    if (message) return setStatus({ state: 'error', message });
     const values = Object.values(meta);
     if (values.length < COLLECTIONS.length) return setStatus({ state: 'pending' });
     if (pending || values.some((m) => m.pending || m.cache)) setStatus({ state: 'pending' });
@@ -103,17 +107,17 @@ export function firestoreBackend(fs, db, authMod, auth) {
   // A pending deletion can disappear from the query before the server
   // acknowledges it. Track write promises as well as listener metadata.
   async function write(operation) {
-    const session = meta;
+    const session = account;
     pending++;
     lastError = null;
     recompute();
     try {
       await operation();
     } catch (err) {
-      if (session === meta) fail(err);
+      if (session === account) fail(err);
       throw err;
     } finally {
-      if (session === meta) {
+      if (session === account) {
         pending--;
         recompute();
       }
@@ -122,6 +126,11 @@ export function firestoreBackend(fs, db, authMod, auth) {
   const fail = (err) => {
     console.error(err);
     lastError = err?.code === 'permission-denied' ? 'אין הרשאה לשמור בענן' : (err?.message || String(err));
+    recompute();
+  };
+  const listenerFail = (err) => {
+    console.error(err);
+    listenerError = `${err?.code === 'permission-denied' ? 'אין הרשאה לקרוא מהענן' : (err?.message || String(err))}. סגרו את היומן ופתחו אותו מחדש`;
     recompute();
   };
 
@@ -138,14 +147,20 @@ export function firestoreBackend(fs, db, authMod, auth) {
       unsubs = [];
       await authMod.signOut(auth);
     },
-    subscribe(userId, cb) {
+    subscribe(userId, cb, refresh = false) {
+      unsubs.forEach((u) => u());
       uid = userId;
       meta = {};
-      pending = 0;
-      lastError = null;
+      listenerError = null;
+      if (!refresh) {
+        account = {};
+        pending = 0;
+        lastError = null;
+      }
       setStatus({ state: 'pending' });
       const session = meta;
-      this.snapshots = snapshotStore(fs, db, uid, () => session === meta && auth.currentUser?.uid === userId);
+      const owner = account;
+      this.snapshots = snapshotStore(fs, db, uid, () => owner === account && auth.currentUser?.uid === userId);
       const data = {};
       let dirty = false;
       unsubs = COLLECTIONS.map((c) =>
@@ -159,7 +174,7 @@ export function firestoreBackend(fs, db, authMod, auth) {
             meta[c] = { pending: snap.metadata.hasPendingWrites, cache: snap.metadata.fromCache };
             if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) recompute();
           },
-          err => { if (session === meta) fail(err); },
+          err => { if (session === meta) listenerFail(err); },
         ),
       );
       unsubs.push(fs.onSnapshotsInSync(db, () => {
@@ -169,8 +184,10 @@ export function firestoreBackend(fs, db, authMod, auth) {
         recompute();
       }));
       return () => {
+        account = {};
         meta = {};
         unsubs.forEach((u) => u());
+        unsubs = [];
       };
     },
     onStatus(cb) {
@@ -184,10 +201,10 @@ export function firestoreBackend(fs, db, authMod, auth) {
       write(() => fs.deleteDoc(fs.doc(db, 'users', uid, col, id))).catch(() => {});
     },
     putMany(items) {
-      const session = meta;
+      const session = account;
       return write(async () => {
         for (let i = 0; i < items.length; i += 400) {
-          if (session !== meta) throw new Error('Account changed');
+          if (session !== account) throw new Error('Account changed');
           const batch = fs.writeBatch(db);
           for (const [col, doc] of items.slice(i, i + 400)) {
             batch.set(fs.doc(db, 'users', uid, col, doc.id), clean(doc));

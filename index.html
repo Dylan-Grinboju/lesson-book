@@ -14,6 +14,14 @@
 </head>
 <body>
   <div id="app"><div class="loading" role="status"><img src="icons/icon.svg" width="44" height="44" alt="">טוען את היומן…</div></div>
+  <script>
+    // Without this, a file that fails to load (or an old one mixed with new ones right after an update) leaves the loading screen up.
+    addEventListener('error', (e) => {
+      const loading = document.querySelector('#app > .loading');
+      if (!loading || (e.target !== window && e.target.tagName !== 'SCRIPT')) return;
+      loading.innerHTML = '<p>היומן לא נטען. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.</p><br><button class="primary" onclick="location.reload()">טעינה מחדש</button>';
+    }, true);
+  </script>
   <script type="module" src="app.js"></script>
 </body>
 </html>
