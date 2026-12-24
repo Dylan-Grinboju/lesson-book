@@ -189,7 +189,11 @@ function confirmPaidAmount(studentId) {
   const month = S.billMonth;
   const row = monthSummary(S.data.students, S.data.lessons, S.data.bills, month).rows.find((r) => r.student.id === studentId);
   if (!row?.bill) return;
-  commit([{ col: 'bills', id: row.bill.id, before: row.bill, after: { ...row.bill, paidAmount: row.monthly } }]);
+  const cleared = !row.monthly;
+  const after = { ...row.bill, paidAmount: row.monthly };
+  if (cleared) Object.assign(after, { paid: false, paidAt: null, paidAmount: null });
+  if (!row.total) Object.assign(after, { receipt: false, receiptAt: null });
+  commit([{ col: 'bills', id: row.bill.id, before: row.bill, after }], cleared && `${row.student.name}: סימון התשלום בוטל`);
 }
 
 // ---------- extra income ----------
@@ -632,6 +636,7 @@ function renderEntry(e, color) {
 
 function billSteps(row) {
   const { student, requestSent, paid, receipt } = row;
+  if (!row.total) return '<div class="bill-steps muted small">ללא תשלום</div>';
   const step = (action, label, checked, current, disabled = false) =>
     `<button class="bill-step${current ? ' current' : ''}" aria-pressed="${checked}" data-act="bill-${action}"
       data-id="${esc(student.id)}" ${disabled ? 'disabled title="ניתן לסמן קבלה לאחר התשלום"' : ''}
@@ -666,7 +671,8 @@ function renderMonth() {
     const items = [];
     if (r.count) items.push(lessonsCount(r.count));
     if (cancellations) items.push(`דמי ביטול (${num(cancellations)})`);
-    html += `<div class="bill${r.receipt ? ' complete' : ''}">
+    if (!items.length) items.push('אין שיעורים לחיוב');
+    html += `<div class="bill${r.receipt || (!r.total && !r.paidChanged) ? ' complete' : ''}">
       <div class="bill-line">
         <button class="bill-title" data-act="bill-expand" aria-expanded="${open}" data-id="${esc(id)}">
           <span class="who"><b>${esc(r.student.name)} ${icon('down')}</b>
@@ -677,7 +683,7 @@ function renderMonth() {
       </div>`;
     if (r.paidChanged) {
       html += `<div class="warnline">הסכום השתנה אחרי הסימון: שולמו ${m(r.bill.paidAmount)}, עכשיו ${m(r.monthly)}
-        <button class="link" data-act="bill-ack" data-id="${esc(id)}">הסכום החדש שולם</button></div>`;
+        <button class="link" data-act="bill-ack" data-id="${esc(id)}">${r.monthly ? 'הסכום החדש שולם' : 'ביטול סימון התשלום'}</button></div>`;
     }
     if (open) {
       html += `<ul class="lessons">${r.lessons
@@ -692,7 +698,9 @@ function renderMonth() {
 function renderIncome() {
   const month = S.incomeMonth;
   const year = Number(month.slice(0, 4));
-  const { rows, totals } = monthSummary(S.data.students, S.data.lessons, S.data.bills, month);
+  const summary = monthSummary(S.data.students, S.data.lessons, S.data.bills, month);
+  const { totals } = summary;
+  const rows = summary.rows.filter((r) => r.lessons.length);
   const extras = monthExtras(S.data.extraIncome, month);
   const months = yearByMonth(S.data.lessons, year, S.data.extraIncome);
   const yearTotal = months.reduce((a, b) => a + b, 0);
@@ -706,7 +714,7 @@ function renderIncome() {
   </div>
   <div class="cards breakdown">
     <div class="card"><small>מזומן</small><b>${m(totals.cash)}</b></div>
-    <div class="card"><small>סוף חודש</small><b>${m(totals.monthly)}</b>${totals.open ? `<small class="warntext">מתוכם ${m(totals.open)} עוד לא שולם</small>` : ''}</div>
+    <div class="card"><small>סוף חודש</small><b>${m(totals.monthly)}</b>${totals.open ? `<small class="warntext">מתוכם ${m(totals.open)} עוד לא שולמו</small>` : ''}</div>
   </div>
   <h2 class="chart-title">הכנסות ב־${year} <span>${m(yearTotal)}</span></h2>
   <div class="bars" dir="ltr">${months

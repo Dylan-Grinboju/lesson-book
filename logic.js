@@ -54,9 +54,12 @@ export function defaultBillMonth(todayIso) {
 }
 
 export function money(n) {
-  const v = Math.round(Number(n) || 0);
-  return `₪${v.toLocaleString('en-US')}`;
+  const v = cents(n) / 100;
+  return `₪${v.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2 })}`;
 }
+
+/** Sums of decimal prices depend on their order, so amounts are compared in agorot. */
+const cents = (n) => Math.round((Number(n) || 0) * 100);
 
 /** "3 שעות לפני", "יומיים לפני"... for how long before the lesson it was cancelled; amount 0 = no notice. */
 export function noticeLabel(notice) {
@@ -261,14 +264,13 @@ export function toggleBillStep(row, month, field, date) {
     bill.paid = !row.paid;
     bill.paidAt = bill.paid ? date : null;
     bill.paidAmount = bill.paid ? row.monthly : null;
-    if (!bill.paid) {
-      bill.receipt = false;
-      bill.receiptAt = null;
-    }
+    // A receipt recorded earlier this month was for cash, not for this payment.
+    bill.receipt = false;
+    bill.receiptAt = null;
   } else if (field === 'receipt' && row.paid) {
     bill.receipt = !row.receipt;
     bill.receiptAt = bill.receipt ? date : null;
-    if (!row.monthly) bill.paid = false;
+    if (!row.monthly && !row.paidChanged) bill.paid = false;
   } else {
     return null;
   }
@@ -278,6 +280,7 @@ export function toggleBillStep(row, month, field, date) {
 /**
  * Per-student totals for one month, plus the month-end payment state.
  * Cash lessons count as paid on the spot. A receipt only counts once the month is paid.
+ * A recorded payment keeps its row when no billable lessons are left, so the money is not forgotten.
  */
 export function monthSummary(students, lessons, bills, month) {
   const byId = new Map(students.map((s) => [s.id, s]));
@@ -301,6 +304,13 @@ export function monthSummary(students, lessons, bills, month) {
     else r.monthly += amount;
   }
 
+  for (const student of students) {
+    const bill = billMap.get(billId(month, student.id));
+    if (!rows.has(student.id) && bill?.paid && bill.paidAmount > 0) {
+      rows.set(student.id, { student, lessons: [], count: 0, cash: 0, monthly: 0, total: 0 });
+    }
+  }
+
   const list = [...rows.values()]
     .map((r) => {
       const bill = billMap.get(billId(month, r.student.id)) || null;
@@ -308,7 +318,7 @@ export function monthSummary(students, lessons, bills, month) {
       const paid = r.monthly === 0 || !!bill?.paid;
       const receipt = paid && !!bill?.receipt;
       const paidChanged =
-        r.monthly > 0 && !!bill?.paid && bill.paidAmount != null && bill.paidAmount !== r.monthly;
+        !!bill?.paid && bill.paidAmount != null && cents(bill.paidAmount) !== cents(r.monthly);
       r.lessons.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
       return { ...r, bill, requestSent, paid, receipt, paidChanged };
     })
@@ -321,8 +331,8 @@ export function monthSummary(students, lessons, bills, month) {
     totals.cash += r.cash;
     totals.monthly += r.monthly;
     if (!r.paid) totals.open += r.monthly;
-    else if (r.paidChanged) totals.open += Math.max(0, r.monthly - r.bill.paidAmount);
-    if (!r.receipt) totals.missingReceipts++;
+    else if (r.paidChanged) totals.open += Math.max(0, cents(r.monthly) - cents(r.bill.paidAmount)) / 100;
+    if (!r.receipt && r.total > 0) totals.missingReceipts++;
   }
   return { rows: list, totals };
 }
