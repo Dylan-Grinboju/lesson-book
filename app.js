@@ -809,7 +809,8 @@ function renderSheet() {
     }
     if (l && isMoved(l)) btns.push(`<button class="secondary" data-act="sheet-move-back">החזרת השיעור ליום ${dayLabel(l.slotDate)} בשעה ${num(l.slotTime)}</button>`);
     if (l && (l.status === 'held' || l.status === 'absent')) btns.push(`<button class="secondary" data-act="sheet-clear">ביטול הסימון</button>`);
-    if (l && !l.slotDate) btns.push(`<button class="danger" data-act="sheet-delete">מחיקת השיעור</button>`);
+    const noSlotLeft = l?.status === 'scheduled' && !isMoved(l) && !backToSlot(l, e.student);
+    if (l && (!l.slotDate || noSlotLeft)) btns.push(`<button class="danger" data-act="sheet-delete">מחיקת השיעור</button>`);
     sh.target = target;
     body = `<h3>${title}</h3>${cancellationNote(l)}<div class="sheet-actions">${btns.join('')}</div>`;
   } else if (sh.type === 'move') {
