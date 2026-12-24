@@ -120,7 +120,7 @@ function markHeld(e, pay) {
   l.pay = pay;
   l.notice = null;
   delete l.cancellationNote;
-  commit([lessonChange(storedLesson(e), l)], `${e.student.name}: הגיע · ${payLabel(pay)} ${money(l.price)}`);
+  commit([lessonChange(storedLesson(e), l)], `${e.student.name}: הגיע · ${payLabel(pay)}`);
 }
 
 const defaultPay = (student) => (student.defaultPay === 'cash' ? 'cash' : 'month');
@@ -131,7 +131,7 @@ function markAbsent(chargeFee) {
   const lesson = entryLesson(e);
   lesson.price = lessonPrice(lesson, e.student);
   const l = cancelledLesson(lesson, { notice, note, charge: chargeFee });
-  const charge = l.pay ? `${money(l.price)} לחיוב בסוף החודש` : 'ללא חיוב';
+  const charge = l.pay ? 'לחיוב בסוף החודש' : 'ללא חיוב';
   const details = ['בוטל', noticeLabel(notice)].filter(Boolean).join(' ');
   commit([lessonChange(storedLesson(e), l)], `${e.student.name}: ${details} · ${charge}`);
 }
@@ -603,7 +603,6 @@ function renderEntry(e, color) {
   if (S.entries.has(key)) key += `|${S.entries.size}`; // two lessons stored for one slot by an older version
   S.entries.set(key, e);
   const attrs = `data-key="${esc(key)}"`;
-  const def = defaultPay(s);
   const pending = !moved && (!l || l.status === 'scheduled');
   let tag = '';
   if (l && isMoved(l)) {
@@ -614,7 +613,7 @@ function renderEntry(e, color) {
     tag = '<span class="tag">שיעור נוסף</span>';
   }
 
-  let note = m(lessonPrice(l, s)) + (pending ? ` · ${payLabel(def)}` : '') + tag;
+  let note = pending ? payLabel(defaultPay(s)) + tag : tag;
   let chip = '';
   let marker = '<i></i>';
   let type = tone ? (color === 'next' ? 'outlined-next' : '') : color;
@@ -630,11 +629,11 @@ function renderEntry(e, color) {
     marker = icon('close');
     chip = '<span class="chip">בוטל</span>';
     const notice = l.notice ? noticeLabel(l.notice) : '';
-    const charge = isBillable(l) ? `${m(l.price)} לחיוב` : 'ללא חיוב';
+    const charge = isBillable(l) ? 'עם חיוב' : 'ללא חיוב';
     const preview = l.cancellationNote ? `<bdi>${esc(l.cancellationNote)}</bdi>` : '';
     note = `<span>${[charge, esc(notice), tag].filter(Boolean).join(' · ')}${preview && ' ·'}</span> ${preview}`;
   }
-  const who = `<span class="who"><b><bdi>${esc(s.name)}</bdi></b><small>${note}</small></span>`;
+  const who = `<span class="who"><b><bdi>${esc(s.name)}</bdi></b>${note && `<small>${note}</small>`}</span>`;
   const ticket = pending
     ? `<div class="entry">
         <div class="line">${who}</div>
@@ -767,7 +766,7 @@ function renderStudents() {
     <button class="link" data-act="student-new">${icon('plus')} הוספת תלמיד</button></header>`;
   const row = (s) => `<button class="srow" data-act="student-open" data-id="${esc(s.id)}">
       <span class="initial" aria-hidden="true">${esc(Array.from(s.name.trim())[0])}</span><span class="who"><b><bdi>${esc(s.name)}</bdi></b><small>${esc(slotsSummary(s, t)) || 'אין שעה קבועה'}</small></span>
-      <span class="meta">${m(s.price)}<small>${payLabel(s.defaultPay)}</small></span>${icon('left')}</button>`;
+      <small class="meta">${payLabel(s.defaultPay)}</small>${icon('left')}</button>`;
   html += active.map(row).join('') || `<p class="muted empty">עוד אין תלמידים</p>`;
   if (archived.length) {
     html += `<button class="link archived-toggle" data-act="toggle-archived" aria-expanded="${S.showArchived}">${icon('down')} הפסיקו ללמוד (${archived.length})</button>`;
@@ -915,8 +914,8 @@ function renderSheet() {
         <textarea rows="3" data-sheet="note" placeholder="סיבת הביטול או פרטים נוספים">${esc(sh.note)}</textarea>
       </label>
       <div class="charge-choice">
-        <button class="primary" data-act="absent-charge">ביטול עם חיוב<small>${m(lessonPrice(lesson, student))} בסוף החודש</small></button>
-        <button class="secondary" data-act="absent-free">ביטול ללא חיוב<small>${m(0)}</small></button>
+        <button class="primary" data-act="absent-charge">ביטול עם חיוב<small>בסוף החודש</small></button>
+        <button class="secondary" data-act="absent-free">ביטול ללא חיוב</button>
       </div>`;
   } else if (sh.type === 'extra') {
     const students = activeStudents();
