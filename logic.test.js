@@ -238,6 +238,51 @@ test('month summary flags a paid month whose amount changed later', () => {
   assert.equal(totals.open, 120, 'the unpaid difference is still open');
 });
 
+test('paying the month end does not tick a receipt recorded earlier for cash', () => {
+  const cash = { id: '1', studentId: noa.id, date: WEEK, time: '16:00', status: 'held', pay: 'cash', price: 150 };
+  const row = (lessons, bill) => monthSummary([noa], lessons, bill ? [bill] : [], '2026-11').rows[0];
+  const receipted = toggleBillStep(row([cash]), '2026-11', 'receipt', WEEK);
+  const both = [cash, { ...cash, id: '2', time: '17:00', pay: 'month' }];
+  assert.equal(row(both, receipted).receipt, false);
+  const paid = toggleBillStep(row(both, receipted), '2026-11', 'paid', WEEK);
+  assert.equal(paid.paid, true);
+  assert.equal(paid.receipt, false);
+  assert.equal(monthSummary([noa], both, [paid], '2026-11').totals.missingReceipts, 1);
+});
+
+test('a recorded payment stays visible when nothing is left to bill', () => {
+  const bill = { id: billId('2026-11', 'itay'), paid: true, paidAmount: 120, receipt: false };
+  const summary = (lessons, b = bill) => monthSummary([itay], lessons, [b], '2026-11');
+  const free = { id: '1', studentId: 'itay', date: WEEK, time: '17:00', status: 'absent', pay: null, price: 120 };
+  const { rows, totals } = summary([free]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].paidChanged, true);
+  assert.equal(rows[0].lessons.length, 0);
+  assert.deepEqual(totals, { count: 0, total: 0, cash: 0, monthly: 0, open: 0, missingReceipts: 0 });
+  const [cash] = summary([{ ...free, status: 'held', pay: 'cash' }]).rows;
+  assert.equal(cash.paidChanged, true);
+  assert.equal(toggleBillStep(cash, '2026-11', 'receipt', WEEK).paid, true, 'the receipt step keeps the warning');
+  for (const old of [{ ...bill, paidAmount: null }, { ...bill, paid: false }]) assert.equal(summary([free], old).rows.length, 0);
+});
+
+test('a free month needs no receipt', () => {
+  const lesson = { id: '1', studentId: 'itay', date: WEEK, time: '17:00', status: 'held', pay: 'month', price: 0 };
+  assert.equal(monthSummary([itay], [lesson], [], '2026-11').totals.missingReceipts, 0);
+});
+
+test('decimal prices add up and never look like a changed amount', () => {
+  assert.equal(money(99.5), '₪99.50');
+  assert.equal(money(1234.56), '₪1,234.56');
+  assert.equal(money(0.1 + 0.2), '₪0.30');
+  const prices = [99.9, 120.5, 85.3];
+  const lessons = prices.map((price, i) => ({ id: `${i}`, studentId: 'itay', date: WEEK, time: `1${i}:00`, status: 'held', pay: 'month', price }));
+  const paidAmount = prices[1] + prices[2] + prices[0];
+  const { rows, totals } = monthSummary([itay], lessons, [{ id: billId('2026-11', 'itay'), paid: true, paidAmount }], '2026-11');
+  assert.notEqual(rows[0].monthly, paidAmount, 'float sums differ by order');
+  assert.equal(rows[0].paidChanged, false);
+  assert.equal(totals.open, 0);
+});
+
 test('year totals and slot summary', () => {
   const lessons = [
     { studentId: 'noa', date: '2026-01-05', status: 'held', price: 100 },
