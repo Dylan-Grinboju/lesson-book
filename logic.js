@@ -92,24 +92,25 @@ export function slotActive(student, slot, iso) {
 }
 
 /**
- * First day of a fixed slot added on `iso`. When it replaces a slot that ended the same day and whose
- * lesson was already recorded, it starts the next day, so that day does not get a second lesson.
- * Each ended slot is replaced by the added one closest in time. Other added slots start on `iso`.
+ * First day of a fixed slot added in the student form. A slot that replaces one removed in the same edit
+ * starts on `iso`, unless that one's lesson was already recorded that day or it had not started yet. Then
+ * it starts the next day, so the day does not get a second lesson. The closest times replace each other.
  */
 export function slotStart(slot, slots, lessons, iso) {
   if (weekday(iso) !== slot.weekday) return iso;
-  const next = addDays(iso, 1);
   const sameDay = slots.filter((s) => s.weekday === slot.weekday);
-  const ended = sameDay.filter((s) => s.to === iso && !(s.from > iso));
-  const added = sameDay.filter((s) => !s.to && (!s.from || s.from === next));
   const minutes = ({ time }) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
   const gap = ([a, b]) => Math.abs(minutes(a) - minutes(b));
   const replaced = new Map();
-  for (const [a, b] of added.flatMap((s) => ended.map((old) => [s, old])).sort((x, y) => gap(x) - gap(y))) {
-    if (!replaced.has(a) && ![...replaced.values()].includes(b)) replaced.set(a, b);
-  }
+  sameDay.filter((s) => !s.from)
+    .flatMap((added) => sameDay.filter((s) => s.removed).map((old) => [added, old]))
+    .sort((x, y) => gap(x) - gap(y))
+    .forEach(([added, old]) => {
+      if (!replaced.has(added) && ![...replaced.values()].includes(old)) replaced.set(added, old);
+    });
   const old = replaced.get(slot);
-  return old && lessons.some((l) => l.slotDate === iso && l.slotTime === old.time) ? next : iso;
+  const waits = old && (old.from > iso || lessons.some((l) => l.slotDate === iso && l.slotTime === old.time));
+  return waits ? addDays(iso, 1) : iso;
 }
 
 /**

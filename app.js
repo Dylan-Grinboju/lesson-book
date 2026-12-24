@@ -219,8 +219,8 @@ function openStudent(id) {
 /** Returns the reason when there is nothing to add. */
 function addDraftSlot() {
   const { weekday: wd, time } = S.draft.newSlot;
-  S.draft.newSlot.touched = false;
   if (!time) return 'צריך לבחור שעה';
+  S.draft.newSlot.touched = false;
   if (S.draft.slots.some((s) => s.weekday === wd && s.time === time && (!s.to || s.to > today()))) return 'השעה הזו כבר ברשימה';
   S.draft.slots.push({ id: newId(), weekday: wd, time, from: null });
 }
@@ -1179,7 +1179,7 @@ const actions = {
   'slot-remove': (el) => {
     const slot = S.draft.slots[Number(el.dataset.i)];
     if (!slot.from) S.draft.slots.splice(Number(el.dataset.i), 1);
-    else slot.to = today();
+    else Object.assign(slot, { to: today(), removed: true }); // `removed` stays in the form
   },
   'toggle-archived': () => (S.showArchived = !S.showArchived),
 
