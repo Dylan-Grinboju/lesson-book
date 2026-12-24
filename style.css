@@ -425,7 +425,7 @@ body:has(.sheet) { overflow: hidden; }
 .toast button .glyph { width: 17px; height: 17px; }
 .toast :focus-visible { outline-color: #c9dbff; }
 /* In phone landscape, undo would sit on top of the sheet's close button. */
-@media (min-width: 740px) and (max-height: 520px) {
+@media (orientation: landscape) and (max-height: 520px) {
   #overlay:not(:empty) + #notice .toast:has(button) { display: none; }
 }
 @media (prefers-color-scheme: dark) {
