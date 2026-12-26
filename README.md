@@ -22,7 +22,7 @@ Nothing is stored for a slot until it is marked. A lesson keeps the price it had
 
 ## Data and backup
 
-Sign in with Google. Changes work offline and sync to Firestore. **מסונכרן** means all four listeners have received server data and no local writes are pending. Check **הגדרות וגיבוי** for the separate snapshot status. If a snapshot fails, retry from settings.
+Sign in with an approved Google account. Changes work offline and sync to Firestore. **מסונכרן** means all four listeners have received server data and no local writes are pending. Check **הגדרות וגיבוי** for the separate snapshot status. If a snapshot fails, retry from settings.
 
 When the app first syncs a nonempty notebook on a device-local calendar day, it saves a compressed snapshot of students, lessons, bills and extra income. The first device to finish wins. Changes later that day wait for the next snapshot. Nothing runs while the app is closed. The first snapshot of a month also counts as a monthly copy. The app keeps the latest 30 active days, 12 active months and three pre-restore copies. Cleanup runs after new uploads, with minimum ages of 28, 300 and one day respectively.
 
@@ -31,6 +31,21 @@ To roll back, sync all devices and close the app on the others. Choose **שחז�
 Snapshots use the same Firebase project and account. Retain a separate, securely stored manual export for project or account loss. Downloaded JSON contains unencrypted personal information.
 
 Without a config (`firebase-config.js` is `null`) the app runs in a test mode that keeps data in the browser's localStorage only, with a yellow warning.
+
+### Who can use the notebook
+
+The page is public. Anyone can complete Google sign-in and create a Firebase Authentication record. Firestore checks the verified Google email and Firebase user ID (UID) against the allowlist in `firestore.rules`. Approved accounts can access only their own notebook and snapshots. The check uses the sign-in token and adds no database reads. Removing an account blocks cloud access once the rules take effect. It cannot erase previously downloaded data from an offline device.
+
+To approve someone, have them sign in once. Confirm the email with them and find its UID in Firebase Authentication → Users. Compute the SHA-256 digest of `UID:lowercase-email` locally, with no trailing newline. This PowerShell example keeps both values out of command history.
+
+```powershell
+$accountId = Read-Host 'Firebase UID'
+$address = Read-Host 'Verified Google email'
+$bytes = [Text.Encoding]::UTF8.GetBytes($accountId.Trim() + ':' + $address.Trim().ToLowerInvariant())
+([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes))).Replace('-', '').ToLowerInvariant()
+```
+
+Add the resulting string to the list in `owner(uid)` or remove it to revoke access. Never commit raw emails or UIDs. Deploy the rules as described below, then reopen the app. A new UID or changed email requires a new approval.
 
 ### Firebase project
 
@@ -44,7 +59,7 @@ npx firebase-tools deploy --only firestore:rules   # also creates the database f
 
 Google sign-in has to be turned on in the console (the CLI cannot create the OAuth client): **Authentication → Sign-in method → Google → Enable**, then **Settings → Authorized domains → Add** `dylan-grinboju.github.io`.
 
-**Deploy the new rules before publishing the client.** The GitHub Pages release does not deploy rules. Run `npx firebase-tools deploy --only firestore:rules` against the intended project. Until then cloud snapshots and recovery will fail closed. No billing change or new service is needed.
+**Deploy the new rules before publishing the client.** The GitHub Pages release does not deploy rules. Run `npx firebase-tools deploy --only firestore:rules` against the intended project. Deploying an older rules file can reopen access. No billing change or new service is needed.
 
 Snapshot metadata lives in `snapshots/{uid}/entries/{id}` with gzip bytes in its `parts` subcollection, outside the writable notebook. Rules disallow updates and early deletion. Each atomic upload supports up to ten 768 KiB parts (7.5 MiB compressed). SHA-256 and the embedded owner and version are checked on recovery. This requires a modern browser with Compression Streams and Web Crypto.
 

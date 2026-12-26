@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { randomUUID, randomBytes } from 'node:crypto';
+import { createHash, randomUUID, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { COLLECTIONS, changes, expired, pack, unpack, snapshotStore } from './snapshots.js';
 import { addDays, billId, yearByMonth } from './logic.js';
 import { firestoreBackend } from './store.js';
@@ -94,16 +95,54 @@ test('Firestore emulator: permissions, concurrent saves, budgets and safe rollba
   const { initializeApp, deleteApp } = require('firebase/app');
   const fs = require('firebase/firestore');
   fs.setLogLevel('silent');
-  const uid = randomUUID();
-  const connect = user => {
+  const port = Number(process.env.LESSON_BOOK_EMULATOR_PORT);
+  const uid = randomUUID(), other = randomUUID();
+  const email = id => `${id}@example.test`;
+  const fingerprint = id => createHash('sha256').update(id + ':' + email(id)).digest('hex');
+  // Only the local emulator receives the two synthetic identities.
+  const source = readFileSync(new URL('firestore.rules', import.meta.url), 'utf8');
+  const install = async content => {
+    const res = await fetch(`http://127.0.0.1:${port}/emulator/v1/projects/demo-lesson-book:securityRules`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content }] } }),
+    });
+    assert.ok(res.ok, await res.text());
+  };
+  await install(source.replace(/'[0-9a-f]{64}'/, `'${fingerprint(uid)}', '${fingerprint(other)}'`));
+  t.after(() => install(source));
+  const connect = (user, claims = {}) => {
     const app = initializeApp({ projectId: 'demo-lesson-book' }, randomUUID());
     t.after(() => deleteApp(app));
     const db = fs.getFirestore(app);
-    fs.connectFirestoreEmulator(db, '127.0.0.1', Number(process.env.LESSON_BOOK_EMULATOR_PORT),
-      { mockUserToken: { sub: user } });
+    fs.connectFirestoreEmulator(db, '127.0.0.1', port, {
+      mockUserToken: {
+        sub: user, email: email(user), email_verified: true,
+        firebase: { sign_in_provider: 'google.com' }, ...claims,
+      },
+    });
     return db;
   };
-  const db = connect(uid), stranger = connect(randomUUID());
+  const db = connect(uid), stranger = connect(other, { email: email(other).toUpperCase() });
+  const denied = e => e.code === 'permission-denied';
+  const student = (client, id) => fs.doc(client, 'users', id, 'students', 'test');
+  await fs.getDocFromServer(student(stranger, other));
+  await assert.rejects(fs.setDoc(student(stranger, uid), {}), denied);
+  const outsider = randomUUID();
+  for (const [id, claims] of [
+    [outsider, {}], [outsider, { email: email(uid) }], [uid, { email: email(other) }],
+    [uid, { email_verified: false }], [uid, { firebase: { sign_in_provider: 'password' } }],
+  ]) {
+    const client = connect(id, claims);
+    await assert.rejects(fs.getDocFromServer(student(client, id)), denied);
+    await assert.rejects(fs.setDoc(student(client, id), {}), denied);
+    const entry = fs.doc(client, 'snapshots', id, 'entries', '2026-03-12');
+    const part = fs.doc(entry, 'parts', '0');
+    const meta = { kind: 'daily', created: fs.serverTimestamp() };
+    await assert.rejects(fs.getDocFromServer(entry), denied);
+    await assert.rejects(fs.getDocFromServer(part), denied);
+    await assert.rejects(fs.setDoc(entry, { ...meta, day: entry.id, count: 1, hash: 'a'.repeat(64) }), denied);
+    await assert.rejects(fs.setDoc(part, { ...meta, bytes: fs.Bytes.fromUint8Array(new Uint8Array([1])) }), denied);
+  }
   const budget = { reads: 0, writes: 0, deletes: 0 };
   const counted = {
     ...fs,
@@ -142,7 +181,6 @@ test('Firestore emulator: permissions, concurrent saves, budgets and safe rollba
   assert.deepEqual(await store.load(saved), original);
   const path = ['snapshots', uid, 'entries', day];
   for (const location of [path, [...path, 'parts', '0']]) {
-    const denied = e => e.code === 'permission-denied';
     await assert.rejects(fs.getDocFromServer(fs.doc(stranger, ...location)), denied);
     await assert.rejects(fs.updateDoc(fs.doc(db, ...location), { kind: 'daily' }), denied);
     await assert.rejects(fs.deleteDoc(fs.doc(db, ...location)), denied);

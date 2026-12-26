@@ -842,7 +842,7 @@ function renderSignIn() {
   return `<header class="mast"><div class="mast-inner">${brand()}</div></header>
     <main class="cover">
       <h1>הכניסה ליומן</h1>
-      <p>השיעורים, התלמידים והתשלומים שלך במקום אחד.</p>
+      <p>הכניסה זמינה רק לחשבונות Google שאושרו מראש.</p>
       <button class="primary wide" data-act="signin">כניסה עם Google ${icon('left')}</button>
       <small>${icon('cloud')} השינויים ביומן מגובים אוטומטית בענן.</small>
       ${S.signInError ? `<p role="alert" class="bad small">${esc(S.signInError)}</p>` : ''}
@@ -1037,6 +1037,15 @@ function renderMain(main) {
 
 function render() {
   stale = false;
+  if (S.user && S.status.state === 'denied') {
+    root.innerHTML = `<header class="mast"><div class="mast-inner">${brand()}</div></header>
+      <main class="cover">
+        <h1>אין גישה ליומן</h1>
+        <p role="alert">לחשבון <bdi>${esc(S.user.email)}</bdi> אין הרשאה. אפשר לצאת ולהיכנס עם חשבון Google שאושר מראש.</p>
+        <button class="primary wide" data-act="signout">יציאה מהחשבון</button>
+      </main>`;
+    return;
+  }
   if (S.user && !S.loaded && S.status.state === 'error') {
     root.innerHTML = `<div class="signin"><h1>יומן שיעורים</h1><p role="alert">טעינת היומן נכשלה: ${esc(S.status.message)}</p>
       <button class="primary wide" onclick="location.reload()">נסיון נוסף</button>
@@ -1275,7 +1284,7 @@ const actions = {
     }
   },
   signout: async () => {
-    if (!confirm(S.status.state === 'synced'
+    if (S.status.state !== 'denied' && !confirm(S.status.state === 'synced'
       ? 'לצאת מהחשבון? הנתונים נשארים שמורים בענן.'
       : 'לצאת מהחשבון? ייתכן שיש שינויים שעוד לא הגיעו לענן. כדאי להתחבר לאינטרנט ולחכות לסימון ״מסונכרן״ לפני היציאה.')) return;
     await S.backend.signOut();
@@ -1359,8 +1368,24 @@ async function start() {
       <button class="primary wide" onclick="location.reload()">נסיון נוסף</button></div>`;
     return;
   }
+  const clearNotebook = () => {
+    S.loaded = false;
+    S.refreshDue = false;
+    S.backup = {};
+    S.data = Object.fromEntries(COLLECTIONS.map(c => [c, []]));
+    S.entries.clear();
+    S.expanded.clear();
+    S.extraDraft = { note: '', amount: '' };
+    S.toast = S.sheet = S.draft = null;
+    S.view = 'week';
+  };
   S.backend.onStatus((s) => {
     S.status = s;
+    if (s.state === 'denied') {
+      clearNotebook();
+      render();
+      return;
+    }
     if (s.state === 'synced') dailyBackup();
     if (S.loaded) renderIfIdle();
     else if (S.user && s.state === 'error') render();
@@ -1377,11 +1402,7 @@ async function start() {
     unsub?.();
     unsub = null;
     S.user = user || null;
-    S.loaded = false;
-    S.refreshDue = false;
-    S.backup = {};
-    S.toast = S.sheet = S.draft = null;
-    S.view = 'week';
+    clearNotebook();
     if (user) unsub = S.backend.subscribe(user.uid, onData);
     render();
   });
@@ -1398,7 +1419,7 @@ async function start() {
       if (S.billMonth === defaultBillMonth(lastDay)) S.billMonth = defaultBillMonth(day);
       if (S.incomeMonth === monthOf(lastDay) && !typing && !S.extraDraft.amount && !S.extraDraft.note) S.incomeMonth = monthOf(day);
       lastDay = day;
-      S.refreshDue = !!S.user;
+      S.refreshDue = !!S.user && S.status.state !== 'denied';
       renderIfIdle();
     }
     // Once a day, wait for the server again, so the new day's snapshot never stores yesterday's data.
