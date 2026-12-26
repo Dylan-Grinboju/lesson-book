@@ -31,6 +31,44 @@ function setup() {
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const LISTENERS = COLLECTIONS.length + 1;
 
+test('access denied stops all listeners and ignores cached results and late writes until account change', async () => {
+  const t = setup();
+  let calls = 0;
+  t.backend.subscribe('u', () => calls++);
+  t.deliver(true);
+  assert.equal(calls, 1);
+  t.backend.put('lessons', { id: 'offline' });
+  const stale = [...t.listeners];
+  stale[0].error({ code: 'permission-denied' });
+  assert.equal(t.status().state, 'denied');
+  assert.equal(t.listeners.length, 0);
+  for (const listener of stale) {
+    listener.next?.({ docs: [], metadata: {} });
+    listener.sync?.();
+  }
+  t.writes[0].reject({ code: 'permission-denied' });
+  await settle();
+  assert.equal(t.status().state, 'denied');
+  assert.equal(calls, 1);
+  assert.equal(t.attached(), LISTENERS, 'no retries or extra access queries');
+  assert.equal(t.writes.length, 1);
+
+  t.backend.subscribe('other', () => calls++);
+  t.deliver();
+  assert.equal(calls, 2);
+  assert.equal(t.status().state, 'synced');
+});
+
+test('a denied first visit never delivers a notebook or writes data', () => {
+  const t = setup();
+  t.backend.subscribe('u', () => assert.fail('unexpected notebook'));
+  t.listeners[0].error({ code: 'permission-denied' });
+  t.deliver();
+  assert.equal(t.status().state, 'denied');
+  assert.equal(t.listeners.length, 0);
+  assert.equal(t.writes.length, 0);
+});
+
 test('a day change re-attaches each listener once and waits for the server', () => {
   const t = setup();
   let calls = 0;

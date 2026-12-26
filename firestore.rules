@@ -1,25 +1,31 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Each Google account sees and edits only its own notebook.
+    // Bind each approved email to its Firebase UID without publishing either value.
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        && hashing.sha256(uid + ':' + request.auth.token.email.lower()).toHexString().lower() in [
+          '184b4db8675f90a95eee72e47e056e8da782e38a034a3c0fe9400f4a4211241e',
+          'fc5ec9be478c79f70026467908007fb61fa5b081ba0c75f0fb56ced734f2d0a9'
+        ];
+    }
     match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if owner(uid);
     }
     // Older clients can still edit their notebook, but never overwrite a snapshot.
     match /snapshots/{uid}/entries/{entry} {
-      function owner() {
-        return request.auth != null && request.auth.uid == uid;
-      }
       function validCopy() {
-        return owner() && request.resource.data.created == request.time
+        return owner(uid) && request.resource.data.created == request.time
           && request.resource.data.kind in ['daily', 'monthly', 'safety'];
       }
       function oldEnough() {
         let kind = resource.data.kind;
         let days = kind == 'monthly' ? 300 : (kind == 'daily' ? 28 : 1);
-        return owner() && resource.data.created + duration.value(days, 'd') <= request.time;
+        return owner(uid) && resource.data.created + duration.value(days, 'd') <= request.time;
       }
-      allow read: if owner();
+      allow read: if owner(uid);
       allow create: if validCopy()
         && request.resource.data.day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
         && request.resource.data.hash.matches('[0-9a-f]{64}')
@@ -28,7 +34,7 @@ service cloud.firestore {
       allow delete: if oldEnough();
 
       match /parts/{part} {
-        allow read: if owner();
+        allow read: if owner(uid);
         allow create: if validCopy() && part.matches('[0-9]')
           && request.resource.data.bytes is bytes
           && request.resource.data.bytes.size() <= 786432;

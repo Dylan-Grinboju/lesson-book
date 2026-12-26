@@ -2,7 +2,7 @@
 //   onUser(cb)          -> cb(user | null); the local backend always reports a local "user"
 //   subscribe(uid, cb, refresh) -> cb({ students, lessons, bills, extraIncome }) on every change;
 //                          refresh re-attaches the current user's listeners and keeps tracking queued writes
-//   onStatus(cb)        -> cb({ state: 'local' | 'synced' | 'pending' | 'error', at?, message? })
+//   onStatus(cb)        -> cb({ state: 'local' | 'synced' | 'pending' | 'error' | 'denied', at?, message? })
 //   put(col, doc), del(col, id), putMany([[col, doc], ...])
 // The cloud backend keeps an offline copy on the phone (Firestore persistent cache), so writes
 // work without internet and are uploaded when the connection returns.
@@ -128,9 +128,21 @@ export function firestoreBackend(fs, db, authMod, auth) {
     lastError = err?.code === 'permission-denied' ? 'אין הרשאה לשמור בענן' : (err?.message || String(err));
     recompute();
   };
+  const stop = () => {
+    account = {};
+    meta = {};
+    unsubs.forEach((u) => u());
+    unsubs = [];
+  };
   const listenerFail = (err) => {
+    if (err?.code === 'permission-denied') {
+      // A cached notebook can arrive before the server checks the account.
+      stop();
+      setStatus({ state: 'denied' });
+      return;
+    }
     console.error(err);
-    listenerError = `${err?.code === 'permission-denied' ? 'אין הרשאה לקרוא מהענן' : (err?.message || String(err))}. סגרו את היומן ופתחו אותו מחדש`;
+    listenerError = `${err?.message || String(err)}. סגרו את היומן ופתחו אותו מחדש`;
     recompute();
   };
 
@@ -143,8 +155,7 @@ export function firestoreBackend(fs, db, authMod, auth) {
       return authMod.signInWithPopup(auth, provider);
     },
     async signOut() {
-      unsubs.forEach((u) => u());
-      unsubs = [];
+      stop();
       await authMod.signOut(auth);
     },
     subscribe(userId, cb, refresh = false) {
@@ -183,12 +194,7 @@ export function firestoreBackend(fs, db, authMod, auth) {
         cb({ ...data });
         recompute();
       }));
-      return () => {
-        account = {};
-        meta = {};
-        unsubs.forEach((u) => u());
-        unsubs = [];
-      };
+      return stop;
     },
     onStatus(cb) {
       statusSubs.add(cb);
