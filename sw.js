@@ -15,7 +15,10 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      // Cache Storage is shared by every app on this GitHub Pages origin.
+      .then(keys => Promise.all(keys
+        .filter(key => /^lesson-book-v\d+$/.test(key) && key !== CACHE)
+        .map(key => caches.delete(key))))
       .then(() => caches.open(CACHE))
       .then((cache) => cache.delete('assets/studio-piano.jpg'))
       .then(() => self.clients.claim()),
@@ -30,14 +33,14 @@ function networkFirst(req) {
     return res.clone();
   });
   const timeout = new Promise((resolve) => setTimeout(resolve, 3000));
-  const cached = () => caches.match(req, { ignoreSearch: true });
+  const cached = () => caches.match(req, { cacheName: CACHE, ignoreSearch: true });
   return Promise.race([fromNet, timeout.then(cached)])
     .then((res) => res || fromNet)
     .catch(() => cached().then((res) => res || fromNet));
 }
 
 async function cacheFirst(req) {
-  const hit = await caches.match(req);
+  const hit = await caches.match(req, { cacheName: CACHE });
   if (hit) return hit;
   const res = await fetch(req);
   if (res.ok) (await caches.open(CACHE)).put(req, res.clone());
