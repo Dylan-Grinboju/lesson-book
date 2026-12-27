@@ -28,7 +28,15 @@ When the app first syncs a nonempty notebook on a device-local calendar day, it 
 
 To roll back, sync all devices and close the app on the others. Choose **שחזור לפי תאריך**, pick a date and review the counts before confirming. Rollback removes later additions. Importing a downloaded JSON file instead merges by ID and keeps unrelated rows. Both cloud operations first save and read back a safety copy. Keep the app open. If interrupted, review the changes and select the same source again. A large restore can commit partially. Each attempt handles up to 10,000 changes to leave room within the shared daily quota. Continue after the next quota reset. Another device can still send offline edits later.
 
-Snapshots use the same Firebase project and account. Retain a separate, securely stored manual export for project or account loss. Downloaded JSON contains unencrypted personal information.
+Snapshots use the same Firebase project and account. Keep a separate export in case the project is lost. Downloaded JSON contains unencrypted personal information.
+
+### Optional Google Drive backup
+
+After [operator setup](DRIVE.md), choose **הגדרות וגיבוי → חיבור ל־Google Drive** and authorize the same Google account you use for Lesson Book. Confirm **גיבוי אחרון ב־Drive** and look for `Lesson Book YYYY-MM.json` in My Drive. Signing out or clearing a browser leaves the connection in place. Any synced device can continue it. To stop future copies on all devices, use **ניתוק הגיבוי ב־Drive בכל המכשירים**. Existing files stay in Drive.
+
+Once per active day a visible, online app updates the current month's JSON directly in Drive. Earlier months stay untouched. A closed app runs nothing. Edits after today's copy wait for the next active day. Keep the files private and under their original names. Anyone with access can read student details and payments. A lost Google account could also mean losing access to that user's Drive.
+
+To recover, download the desired month and use **שחזור מקובץ גיבוי** in the working notebook or an empty replacement. The file works without the old Firestore project, Worker or connection. There is no automatic import from Drive. Keep a separate manual copy until you have checked the first upload.
 
 Without a config (`firebase-config.js` is `null`) the app runs in a test mode that keeps data in the browser's localStorage only, with a yellow warning.
 
@@ -78,6 +86,7 @@ Plain HTML, CSS and JavaScript, no build step. The Firebase SDK loads from Googl
 | `logic.js` | Dates, week layout, month and income totals (pure, tested) |
 | `store.js` | Storage: localStorage test mode or Firestore with offline cache |
 | `snapshots.js` | Compressed snapshots, retention, comparison and rollback |
+| `drive.js`, `drive-files.js`, `drive.html`, `drive-auth.js`, `_worker/` | Account-wide scheduling, direct Drive uploads, consent and OAuth renewal |
 | `firebase-config.js` | Firebase web config, `null` for test mode |
 | `firestore.rules`, `firebase.json`, `.firebaserc` | Firestore security rules and CLI project settings |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Install to home screen and offline loading |

@@ -1,0 +1,14 @@
+{
+  "name": "lesson-book-drive",
+  "main": "index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": {
+    "APP_URL": "https://dylan-grinboju.github.io/lesson-book/",
+    "PROJECT_ID": "lesson-book-yoman",
+    "DRIVE_CLIENT_ID": "",
+    "DRIVE_PRODUCTION": false
+  }
+}

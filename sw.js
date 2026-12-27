@@ -1,9 +1,10 @@
 // Offline support. App files: network first (so updates arrive), cache as fallback.
 // Firebase SDK files are versioned in their URL: cache first.
 // Firestore and sign-in traffic is never touched here; the SDK handles it.
-const CACHE = 'lesson-book-v5';
+const CACHE = 'lesson-book-v6';
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'logic.js', 'store.js', 'snapshots.js', 'firebase-config.js',
+  'drive.js', 'drive-files.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'assets/fonts/rubik-hebrew.woff2', 'assets/fonts/rubik-latin.woff2',
 ];
@@ -51,6 +52,8 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // Never cache an OAuth callback URL, even temporarily.
+  if (url.pathname.endsWith('/drive.html')) return;
   if (url.origin === location.origin) e.respondWith(networkFirst(req));
   else if (url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/')) e.respondWith(cacheFirst(req));
 });

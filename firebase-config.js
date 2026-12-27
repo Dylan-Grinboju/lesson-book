@@ -8,3 +8,7 @@ export const firebaseConfig = {
   messagingSenderId: '270067578481',
   appId: '1:270067578481:web:c88683bbe449454c60cdd0',
 };
+
+// Set both public values after enabling production OAuth and deploying the Worker.
+// Leave empty to disable Drive entirely. Never put the client secret here.
+export const driveConfig = { clientId: '', endpoint: '' };

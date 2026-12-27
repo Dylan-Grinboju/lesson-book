@@ -20,9 +20,15 @@ function validate(data) {
   }
 }
 
-async function digest(bytes) {
+export async function digest(bytes) {
   const hash = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function backupJSON(data, now = new Date()) {
+  validate(data);
+  const records = Object.fromEntries(COLLECTIONS.map(c => [c, data[c]]));
+  return JSON.stringify({ app: 'lesson-book', version: 1, exportedAt: now.toISOString(), ...records }, null, 2);
 }
 
 export async function pack(uid, data) {

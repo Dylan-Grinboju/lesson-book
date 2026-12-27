@@ -1,6 +1,7 @@
-import { firebaseConfig } from './firebase-config.js';
+import { firebaseConfig, driveConfig } from './firebase-config.js';
 import { localBackend, cloudBackend, COLLECTIONS } from './store.js';
-import { changes, equal, RESTORE_LIMIT } from './snapshots.js';
+import { backupJSON, changes, equal, RESTORE_LIMIT } from './snapshots.js';
+import { driveBackup } from './drive.js';
 import {
   DAYS, DAYS_SHORT, toISO, addDays, weekday, weekStart, monthOf, addMonths, shortDate, monthLabel,
   slotStart, restoreStudent, mergeEdits,
@@ -17,6 +18,7 @@ const S = {
   user: undefined, // undefined = still checking, null = signed out
   status: { state: 'pending' },
   backup: {},
+  drive: null,
   data: { students: [], lessons: [], bills: [], extraIncome: [] },
   extraDraft: { note: '', amount: '' },
   loaded: false,
@@ -345,6 +347,48 @@ function deleteStudent() {
 
 // ---------- backup ----------
 
+function driveReady() {
+  if (S.loaded && S.status.state === 'synced' && !S.refreshDue && !S.backup.busy &&
+      !document.hidden && navigator.onLine && COLLECTIONS.some(c => S.data[c].length)) return S.data;
+}
+
+function driveControls() {
+  if (!driveConfig.clientId || !driveConfig.endpoint || S.backup.busy) return '';
+  const { state, busy, error, blocked } = S.drive?.status() || {};
+  const messages = {
+    cancel: 'החיבור לא הושלם. אפשרו חלונות קופצים ונסו שוב.',
+    account: 'בחרו את אותו חשבון Google שבו נכנסתם ליומן.',
+    temporary: 'התקבלה הרשאה זמנית בלבד. פנו למנהל היומן.',
+    reconnect: 'ההרשאה אינה בתוקף. התחברו מחדש כדי להמשיך בגיבוי.',
+    file: 'הגיבוי נעצר. ודאו שהקובץ המקורי קיים, פרטי ובשמו המקורי, או התחברו מחדש.',
+    storage: 'בדקו שיש מקום פנוי והרשאת כתיבה ב־Google Drive.',
+    status: 'לא ניתן לבדוק את מצב הגיבוי.',
+    network: 'הפעולה נכשלה. בדקו את החיבור ונסו שוב.',
+  };
+  const connected = !!state?.grant;
+  const online = S.status.state === 'synced' && navigator.onLine;
+  const status = busy === 'connect' ? 'ממתין לאישור ב־Google…' : busy === 'enable' ? 'שומר את החיבור…' :
+    busy === 'disconnect' ? 'מנתק…' :
+    busy || state?.lease && state.until > Date.now() ? 'שומר גיבוי…' :
+    !online ? 'ממתין לסנכרון עם הענן' : state === undefined ? 'בודק את החיבור…' :
+    !connected ? 'לא מחובר' : !state.last && !error ? 'הגיבוי הראשון יישמר כשיהיו רשומות ביומן.' : '';
+  const button = (action, label, enabled = online) =>
+    `<button class="secondary wide" data-act="drive-${action}" ${enabled ? '' : 'disabled'}>${label}</button>`;
+  let html = `<div class="field"><strong>גיבוי נוסף ב־Google Drive</strong>
+    <p class="muted small">אחרי הסנכרון הראשון בכל יום, מכל מכשיר, היומן מעדכן קובץ אחד לחודש. קבצים מחודשים קודמים נשמרים. שינויים ב־Drive לא עוברים ליומן.</p>
+    <p class="muted small">הקובץ כולל פרטי תלמידים ותשלומים. כל מי שיש לו גישה לקובץ יכול לקרוא אותו. בחרו בחשבון שמופיע למעלה.</p>
+    ${state?.last ? `<p class="small">גיבוי אחרון ב־Drive: <bdi>${esc(new Date(state.last).toLocaleString('he-IL'))}</bdi></p>` : ''}
+    ${status ? `<p class="small" role="status">${status}</p>` : ''}
+    ${error ? `<p class="small" role="alert">${esc(messages[error] || messages.network)}</p>` : ''}</div>`;
+  if (busy) return html + (busy === 'connect' ? button('cancel', 'ביטול', true) : '');
+  if (error === 'status') return html + button('retry', 'בדיקה חוזרת');
+  if (state === undefined) return html;
+  if (!connected || blocked) html += button('connect', connected ? 'חיבור מחדש ל־Google Drive' : 'חיבור ל־Google Drive');
+  if (connected && error && !blocked) html += button('retry', 'ניסיון גיבוי נוסף', !!driveReady());
+  if (connected) html += button('disconnect', 'ניתוק הגיבוי ב־Drive בכל המכשירים');
+  return html;
+}
+
 function snapshotDate(entry) {
   return entry.created.toDate().toLocaleString('he-IL', { dateStyle: 'medium', timeStyle: 'medium' });
 }
@@ -446,8 +490,7 @@ function snapshotControls() {
 }
 
 function exportBackup() {
-  const payload = { app: 'lesson-book', version: 1, exportedAt: new Date().toISOString(), ...S.data };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const blob = new Blob([backupJSON(S.data)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `גיבוי-שיעורים-${today()}.json`;
@@ -492,6 +535,7 @@ async function importBackup(file) {
     if (b === S.backup) {
       render();
       dailyBackup();
+      S.drive?.wake();
     }
   }
 }
@@ -529,6 +573,9 @@ function statusLine() {
   if (s.state === 'error') return `<div class="status bad" role="alert">הסנכרון נכשל: ${esc(s.message)}</div>`;
   if (s.state === 'pending') return '<div class="status pending">ממתין לסנכרון עם הענן</div>';
   if (S.backup.failed) return '<div class="status warn" role="alert">מסונכרן · הגיבוי נכשל, נסו שוב בהגדרות</div>';
+  const drive = S.drive?.status();
+  if (drive?.error && (drive.state || drive.error === 'status'))
+    return '<div class="status warn" role="alert">מסונכרן · בדקו את גיבוי Drive בהגדרות</div>';
   return `<div class="status ok">${icon('cloud')} מסונכרן</div>`;
 }
 
@@ -826,7 +873,7 @@ function renderSettings() {
     <div class="title"><h1>הגדרות וגיבוי</h1></div></header><div class="form">`;
   if (S.backend.mode === 'cloud') {
     html += `<div class="field"><span>מחובר/ת בתור</span><p>${esc(u?.displayName || '')} ${u?.email ? `<bdi>${esc(u.email)}</bdi>` : ''}</p></div>
-      ${snapshotControls()}`;
+      ${snapshotControls()}${driveControls()}`;
   } else {
     html += `<p class="muted small">האפליקציה עדיין לא מחוברת לענן. הנתונים נשמרים רק בדפדפן הזה.</p>`;
   }
@@ -1273,6 +1320,13 @@ const actions = {
   history: openHistory,
   rollback,
   'retry-backup': () => { S.backup.attempt = null; return dailyBackup(); },
+  'drive-connect': () => S.drive?.connect(),
+  'drive-cancel': () => S.drive?.cancel(),
+  'drive-retry': () => S.drive?.retry(),
+  'drive-disconnect': () => {
+    if (confirm('להפסיק את הגיבוי ב־Google Drive בכל המכשירים? הקבצים שכבר נשמרו יישארו ב־Drive.'))
+      return S.drive?.disconnect();
+  },
   signin: async () => {
     S.signInError = null;
     try {
@@ -1369,6 +1423,8 @@ async function start() {
     return;
   }
   const clearNotebook = () => {
+    S.drive?.stop();
+    S.drive = null;
     S.loaded = false;
     S.refreshDue = false;
     S.backup = {};
@@ -1386,7 +1442,16 @@ async function start() {
       render();
       return;
     }
-    if (s.state === 'synced') dailyBackup();
+    if (s.state === 'synced') {
+      dailyBackup();
+      if (driveConfig.clientId && driveConfig.endpoint) {
+        S.drive ??= driveBackup({
+          store: S.backend.drive(), user: S.user, endpoint: driveConfig.endpoint,
+          today, ready: driveReady, changed: renderIfIdle,
+        });
+        S.drive.wake();
+      }
+    }
     if (S.loaded) renderIfIdle();
     else if (S.user && s.state === 'error') render();
   });
@@ -1424,11 +1489,13 @@ async function start() {
     }
     // Once a day, wait for the server again, so the new day's snapshot never stores yesterday's data.
     // A backup still being written, or stuck without a connection, finishes first.
-    if (!S.refreshDue || S.backup.busy || S.backup.saving) return;
+    if (!S.refreshDue) return S.drive?.wake();
+    if (S.backup.busy || S.backup.saving) return;
     S.refreshDue = false;
     unsub = S.backend.subscribe(S.user.uid, onData, true);
   };
   document.addEventListener('visibilitychange', followCalendar);
+  addEventListener('online', followCalendar);
   setInterval(followCalendar, 60000);
 }
 
