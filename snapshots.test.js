@@ -5,7 +5,8 @@ import { createHash, randomUUID, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { COLLECTIONS, changes, expired, pack, unpack, snapshotStore } from './snapshots.js';
 import { addDays, billId, yearByMonth } from './logic.js';
-import { firestoreBackend } from './store.js';
+import { driveStore, firestoreBackend } from './store.js';
+import worker from './_worker/index.js';
 import { setTimeout as delay } from 'node:timers/promises';
 
 function notebook() {
@@ -124,6 +125,49 @@ test('Firestore emulator: permissions, concurrent saves, budgets and safe rollba
   };
   const db = connect(uid), stranger = connect(other, { email: email(other).toUpperCase() });
   const denied = e => e.code === 'permission-denied';
+  const drive = driveStore(fs, db, uid, () => true);
+  const peer = driveStore(fs, connect(uid), uid, () => true);
+  const foreign = driveStore(fs, stranger, uid, () => true);
+  await assert.rejects(foreign.read(), denied);
+  await assert.rejects(foreign.change(() => ({ grant: 'wrong' })), denied);
+  // Exercise the Worker's actual REST request against the same emulator rules.
+  const originalFetch = globalThis.fetch;
+  const local = t.mock.method(globalThis, 'fetch', (url, init) => {
+    if (url === 'https://oauth2.googleapis.com/token') return Response.json({
+      access_token: 'test', refresh_token: 'fake', scope: 'https://www.googleapis.com/auth/drive.file',
+    });
+    if (url.startsWith('http://127.0.0.1:')) return originalFetch(url, init);
+    assert.ok(url.startsWith('https://firestore.googleapis.com/'));
+    // The emulator uses an unsigned JWT, unlike production Firebase.
+    init.headers.authorization = init.headers.authorization.replace(/\.test$/, '.');
+    return originalFetch(url.replace('https://firestore.googleapis.com', 'http://127.0.0.1:' + port), init);
+  });
+  const exchange = async (sub, params) => {
+    const token = require('@firebase/util').createMockUserToken({
+      sub, email: email(sub), email_verified: true, firebase: { sign_in_provider: 'google.com' },
+    }, 'demo-lesson-book');
+    const body = JSON.stringify({ uid, ...params });
+    return worker.fetch(new Request('https://worker.test/access', {
+      method: 'POST', body, headers: { Origin: 'https://app.test', Authorization: 'Bearer ' + token + 'test',
+        'Content-Type': 'application/json', 'Content-Length': String(body.length) },
+    }), { APP_URL: 'https://app.test/', PROJECT_ID: 'demo-lesson-book', DRIVE_PRODUCTION: true,
+      DRIVE_CLIENT_ID: 'test', DRIVE_CLIENT_SECRET: 'test' });
+  };
+  const params = { code: 'test', verifier: 'x'.repeat(43) };
+  assert.notEqual((await exchange(other, params)).status, 200);
+  const { grant } = await (await exchange(uid, params)).json();
+  assert.ok(grant);
+  const lease = randomUUID();
+  await drive.change(() => ({ grant, lease }));
+  assert.equal((await (await exchange(uid, { lease })).json()).token, 'test');
+  local.mock.restore();
+  await drive.change(() => ({ grant: 'sealed' }));
+  const claim = old => old.lease ? undefined : { ...old, lease: randomUUID() };
+  const winners = await Promise.all([drive.change(claim), peer.change(claim)]);
+  assert.equal(winners.filter(Boolean).length, 1);
+  assert.deepEqual(await peer.read(), winners.find(Boolean));
+  await peer.change(() => null);
+  assert.equal(await drive.read(), undefined);
   const student = (client, id) => fs.doc(client, 'users', id, 'students', 'test');
   await fs.getDocFromServer(student(stranger, other));
   await assert.rejects(fs.setDoc(student(stranger, uid), {}), denied);

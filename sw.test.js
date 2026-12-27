@@ -38,4 +38,8 @@ test('updating the app preserves other GitHub Pages caches and only reads its ow
   const request = { url: location.origin + '/lesson-book/app.js', method: 'GET' };
   const response = await new Promise(resolve => listeners.fetch({ request, respondWith: resolve }));
   assert.equal(response, 'own');
+  listeners.fetch({
+    request: { url: location.origin + '/lesson-book/drive.html?code=sensitive', method: 'GET' },
+    respondWith() { assert.fail('never cache an OAuth callback'); },
+  });
 });

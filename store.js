@@ -80,6 +80,40 @@ export async function cloudBackend(config) {
   return firestoreBackend(fs, db, authMod, auth);
 }
 
+// Independent of the four notebook listeners. Never include the encrypted
+// permission in an export or let an offline write resurrect a disconnected grant.
+export function driveStore(fs, db, uid, active) {
+  const ref = fs.doc(db, 'users', uid, 'private', 'drive');
+  function check() {
+    if (!active()) throw Error('Account changed');
+  }
+  return {
+    watch(next, fail) {
+      check();
+      return fs.onSnapshot(ref, { includeMetadataChanges: true }, snap => {
+        if (active() && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites) next(snap.data() ?? null);
+      }, fail);
+    },
+    async read() {
+      check();
+      const snap = await fs.getDocFromServer(ref);
+      check();
+      return snap.data();
+    },
+    change(update) {
+      check();
+      return fs.runTransaction(db, async tx => {
+        const snap = await tx.get(ref);
+        check();
+        const next = update(snap.data() ?? null);
+        if (next === null) tx.delete(ref);
+        else if (next !== undefined) tx.set(ref, next);
+        return next;
+      }, { maxAttempts: 3 });
+    },
+  };
+}
+
 export function firestoreBackend(fs, db, authMod, auth) {
   let uid = null;
   let unsubs = [];
@@ -148,6 +182,11 @@ export function firestoreBackend(fs, db, authMod, auth) {
 
   return {
     mode: 'cloud',
+    drive() {
+      const owner = account;
+      const id = uid;
+      return driveStore(fs, db, id, () => owner === account && auth.currentUser?.uid === id);
+    },
     onUser(cb) { authMod.onAuthStateChanged(auth, cb); },
     signIn() {
       const provider = new authMod.GoogleAuthProvider();
