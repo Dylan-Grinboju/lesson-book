@@ -8,7 +8,7 @@
   "vars": {
     "APP_URL": "https://dylan-grinboju.github.io/lesson-book/",
     "PROJECT_ID": "lesson-book-yoman",
-    "DRIVE_CLIENT_ID": "",
-    "DRIVE_PRODUCTION": false
+    "DRIVE_CLIENT_ID": "270067578481-idn4d421aev4a333qc630l6slgve3k57.apps.googleusercontent.com",
+    "DRIVE_PRODUCTION": true
   }
 }

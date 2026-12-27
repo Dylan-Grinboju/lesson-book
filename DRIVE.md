@@ -1,8 +1,8 @@
 # Google Drive operator guide
 
-Drive is disabled in the checked-in configuration. Firebase sync, automatic snapshots and manual JSON work independently. No scheduled PC task, GitHub data backup, Cloudflare database or server-side notebook export is involved.
+The public configuration points to the Lesson Book Worker. Each user must opt in after this version is published on GitHub Pages. Firebase sync, automatic snapshots and manual JSON work independently. No scheduled PC task, GitHub data backup, Cloudflare database or server-side notebook export is involved.
 
-## Enable
+## Setup and redeployment
 
 1. In [Google Cloud](https://console.cloud.google.com/apis/library/drive.googleapis.com?project=lesson-book-yoman), select the Lesson Book project and enable the Drive API. Use the no-cost Standard tier. In Google Auth Platform, configure the app's branding, support contact and audience, and add only the [drive.file scope](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) for backups. This scope covers files created with the app or specifically opened/shared with it. Leave the Firebase sign-in client unchanged.
 2. Create a separate **Web application** OAuth client for Lesson Book Drive. The JavaScript origin is `https://dylan-grinboju.github.io`. Register the exact redirect `https://dylan-grinboju.github.io/lesson-book/drive.html`. Confirm that this callback is published on Pages before connecting. Complete any domain or branding verification Google requests. For an External project confirm **Audience → In production** with the owner. [Testing expires Drive access after seven days](https://support.google.com/cloud/answer/15549945). Production still allows revocation and [expiration](https://developers.google.com/identity/protocols/oauth2#expiration).

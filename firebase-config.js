@@ -9,6 +9,9 @@ export const firebaseConfig = {
   appId: '1:270067578481:web:c88683bbe449454c60cdd0',
 };
 
-// Set both public values after enabling production OAuth and deploying the Worker.
-// Leave empty to disable Drive entirely. Never put the client secret here.
-export const driveConfig = { clientId: '', endpoint: '' };
+// Public OAuth configuration. Clear both values to disable Drive.
+// The client secret belongs only in the Cloudflare Worker.
+export const driveConfig = {
+  clientId: '270067578481-idn4d421aev4a333qc630l6slgve3k57.apps.googleusercontent.com',
+  endpoint: 'https://lesson-book-drive.dylanyair.workers.dev/access',
+};
