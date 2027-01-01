@@ -355,14 +355,39 @@ export function monthExtras(extras, month) {
   return { list, total: list.reduce((sum, e) => sum + (Number(e.amount) || 0), 0) };
 }
 
-/** Income for each month of `year` (index 0 = January): billable lessons plus extra income. */
-export function yearByMonth(lessons, year, extras = []) {
+/**
+ * Money from lessons, in the month it arrived: cash on the day of the lesson, month-end payments
+ * on their payment date. A payment without a date stays in the month it was billed for.
+ */
+function* received(lessons, bills) {
+  for (const l of lessons) {
+    if (isBillable(l) && l.pay === 'cash') yield { studentId: l.studentId, month: monthOf(l.date), cash: Number(l.price) || 0, monthly: 0 };
+  }
+  for (const b of bills) {
+    if (b.paid) yield { studentId: b.studentId, month: monthOf(b.paidAt || b.month), cash: 0, monthly: Number(b.paidAmount) || 0 };
+  }
+}
+
+/** Lesson money received in one month, in total and by student. */
+export function monthIncome(lessons, bills, month) {
+  const income = { cash: 0, monthly: 0, total: 0, byStudent: new Map() };
+  for (const r of received(lessons, bills)) {
+    if (r.month !== month) continue;
+    const amount = r.cash + r.monthly;
+    income.cash += r.cash;
+    income.monthly += r.monthly;
+    income.total += amount;
+    income.byStudent.set(r.studentId, (income.byStudent.get(r.studentId) || 0) + amount);
+  }
+  return income;
+}
+
+/** Income received in each month of `year` (index 0 = January): lesson money plus extra income. */
+export function yearByMonth(lessons, bills, year, extras = []) {
   const months = Array(12).fill(0);
   const prefix = `${year}-`;
-  for (const l of lessons) {
-    if (isBillable(l) && l.date.startsWith(prefix)) {
-      months[Number(l.date.slice(5, 7)) - 1] += Number(l.price) || 0;
-    }
+  for (const r of received(lessons, bills)) {
+    if (r.month.startsWith(prefix)) months[Number(r.month.slice(5, 7)) - 1] += r.cash + r.monthly;
   }
   for (const e of extras) {
     if (e.month?.startsWith(prefix)) months[Number(e.month.slice(5, 7)) - 1] += Number(e.amount) || 0;
