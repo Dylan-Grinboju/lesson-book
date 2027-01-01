@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addDays, addMonths, weekStart, weekday, defaultBillMonth, money, monthExtras, noticeLabel,
-  weekEntries, weekTotals, weekAgenda, lessonTone, monthSummary, yearByMonth, billId, slotsSummary, cancelledLesson, toggleBillStep, moveLabel, slotLessonId, findSlotLesson, lessonPrice, hasSlot,
+  weekEntries, weekTotals, weekAgenda, lessonTone, monthSummary, yearByMonth, billId, slotsSummary, cancelledLesson, toggleBillStep, withPaidDate, moveLabel, slotLessonId, findSlotLesson, lessonPrice, hasSlot,
 } from './logic.js';
 
 const noa = { id: 'noa', name: 'נועה', price: 150, defaultPay: 'cash', slots: [{ id: 'a', weekday: 0, time: '16:00', from: '2026-11-01' }] };
@@ -238,6 +238,20 @@ test('request, payment and receipt have separate, reversible monthly state', () 
   const legacy = { id: paid.id, paid: true, paidAmount: 120, receipt: true };
   assert.equal(row(legacy).requestSent, false);
   assert.equal(change(legacy, 'requestSent').receipt, true);
+});
+
+test('a payment date can be corrected without touching the rest of the bill', () => {
+  const bill = { id: billId('2026-11', 'itay'), studentId: 'itay', month: '2026-11', requestSent: true, requestSentAt: '2026-11-30',
+    paid: true, paidAt: '2026-12-05', paidAmount: 120, receipt: true, receiptAt: '2026-12-05' };
+  const today = '2026-12-06';
+  assert.deepEqual(withPaidDate(bill, '2026-12-02', today), { ...bill, paidAt: '2026-12-02' });
+  assert.equal(withPaidDate(bill, today, today).paidAt, today);
+  assert.equal(withPaidDate(bill, '2026-11-20', today).paidAt, '2026-11-20', 'paid before the request');
+  assert.equal(withPaidDate({ ...bill, paidAt: undefined }, today, today).paidAt, today, 'an old record without a date');
+  // Nothing to save means no database write.
+  for (const date of [bill.paidAt, '', '2026-12-07', '0202-12-02']) assert.equal(withPaidDate(bill, date, today), null, date);
+  assert.equal(withPaidDate({ ...bill, paid: false }, today, today), null);
+  assert.equal(withPaidDate(null, today, today), null);
 });
 
 test('cash-only rows skip request and payment and allow a receipt', () => {
