@@ -277,6 +277,16 @@ export function toggleBillStep(row, month, field, date) {
   return bill;
 }
 
+/** The earliest payment date offered: a year before the billed month. It also rejects a half-typed year. */
+export const firstPaidDate = (month) => `${addMonths(month, -12)}-01`;
+
+/** A recorded payment moved to the day it arrived, or null when there is nothing to save. */
+export function withPaidDate(bill, date, todayIso) {
+  if (!bill?.paid || !date || date === bill.paidAt) return null;
+  if (date > todayIso || date < firstPaidDate(bill.month)) return null;
+  return { ...bill, paidAt: date };
+}
+
 /**
  * Per-student totals for one month, plus the month-end payment state.
  * Cash lessons count as paid on the spot. A receipt only counts once the month is paid.

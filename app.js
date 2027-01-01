@@ -6,7 +6,7 @@ import {
   DAYS, DAYS_SHORT, toISO, addDays, weekday, weekStart, monthOf, addMonths, shortDate, monthLabel,
   slotStart, restoreStudent, mergeEdits,
   defaultBillMonth, money, monthExtras, noticeLabel, cancelledLesson, isBillable, moveLabel,
-  weekAgenda, monthSummary, yearByMonth, toggleBillStep, slotsSummary, isMoved, lessonTone, lessonPrice, findSlotLesson, slotLessonId, hasSlot,
+  weekAgenda, monthSummary, yearByMonth, toggleBillStep, withPaidDate, firstPaidDate, slotsSummary, isMoved, lessonTone, lessonPrice, findSlotLesson, slotLessonId, hasSlot,
 } from './logic.js';
 
 const root = document.getElementById('app');
@@ -193,6 +193,16 @@ function toggleBill(studentId, field) {
   if (!row) return;
   const bill = toggleBillStep(row, month, field, today());
   if (bill) commit([{ col: 'bills', id: bill.id, before: row.bill, after: bill }]);
+}
+
+/** Saves the picked date. The field stays in place, so an open calendar is not interrupted. */
+function changePaidDate(el) {
+  const before = S.data.bills.find((b) => b.id === el.dataset.paidDate);
+  const after = withPaidDate(before, el.value, today());
+  if (!after) return;
+  el.defaultValue = after.paidAt;
+  el.previousElementSibling.querySelector('.num').textContent = shortDate(after.paidAt);
+  commit([{ col: 'bills', id: after.id, before, after }]);
 }
 
 function confirmPaidAmount(studentId) {
@@ -709,8 +719,13 @@ function billSteps(row) {
     ? step('request', 'נשלחה בקשה', requestSent, !requestSent && !paid)
       + step('paid', 'שולם', paid, requestSent && !paid)
     : `<span class="cashnote">${icon('tick')} שולם במזומן</span>`;
+  // The payment step is the middle one, so a centered row puts its date right below it.
+  const paidDate = row.monthly > 0 && paid
+    ? `<div class="paid-date"><label><span>${num(row.bill.paidAt ? shortDate(row.bill.paidAt) : 'תאריך')} ${icon('edit')}</span>
+      <input type="date" data-paid-date="${esc(row.bill.id)}" aria-label="תאריך התשלום · ${esc(student.name)}"
+        min="${firstPaidDate(row.bill.month)}" max="${today()}" value="${esc(row.bill.paidAt)}"></label></div>` : '';
   return `<div class="bill-steps" role="group" aria-label="מעקב תשלום · ${esc(student.name)}">
-    ${collection}${step('receipt', 'הופקה קבלה', receipt, paid && !receipt, !paid)}
+    ${collection}${step('receipt', 'הופקה קבלה', receipt, paid && !receipt, !paid)}${paidDate}
   </div>`;
 }
 
@@ -1078,6 +1093,7 @@ function renderMain(main) {
     if (!checkedSteps.has(btn.dataset.act + btn.dataset.id)) {
       btn.querySelector('.step-dot').animate([{ transform: 'scale(.7)' }, { transform: 'none' }],
         { duration: 200, easing: 'ease-out' });
+      if (btn.dataset.act === 'bill-paid') enter(btn.parentElement.querySelector('.paid-date'), 0, -5, 260);
     }
   }
 }
@@ -1186,7 +1202,14 @@ for (const type of ['pointerup', 'pointercancel']) {
     catchUp();
   }, true);
 }
-root.addEventListener('focusout', catchUp);
+root.addEventListener('focusout', (ev) => {
+  const el = ev.target;
+  if (el.dataset.paidDate && el.value !== el.defaultValue) {
+    if (el.value) showToast('צריך לבחור תאריך תקין, לא יאוחר מהיום');
+    el.value = el.defaultValue; // not saved
+  }
+  catchUp();
+});
 
 // ---------- events ----------
 
@@ -1406,6 +1429,7 @@ root.addEventListener('input', (ev) => {
 
 root.addEventListener('change', (ev) => {
   const el = ev.target;
+  if (el.dataset.paidDate) changePaidDate(el);
   if (el.hasAttribute('data-snapshot')) S.backup.selected = el.value;
   if (el.dataset.actChange === 'import' && el.files[0]) importBackup(el.files[0]);
   if (el.tagName === 'SELECT') el.dispatchEvent(new Event('input', { bubbles: true }));

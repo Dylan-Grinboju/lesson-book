@@ -161,7 +161,7 @@ Round the calendar tiles and lesson entries equally. Connect circular markers wi
 - **Day picker** shows up to three dots per day. Use `aria-current` for today and `aria-pressed` for the selection.
 - **Pending lessons** show הגיע, שינוי and ביטול in a single right-to-left row. Keep each action at least 44px tall.
 - **Cancellation** keeps the optional notice and note separate from the final charge decision. Show the month-end charge and free options together without amounts.
-- **Month end** uses a three-step checklist. A check marks completed work, a blue outline highlights the next step, and a lock marks a receipt awaiting payment.
+- **Month end** uses a three-step checklist. A check marks completed work, a blue outline highlights the next step, and a lock marks a receipt awaiting payment. The payment date sits in a green pill under שולם and opens the native calendar.
 - **Forms** use labeled fields and 48px minimum heights for inputs and main buttons. Give keyboard focus a 3px outline, white inside the blue lesson.
 - **Motion** gives presses 120ms of feedback. On view changes, reveal up to ten rows over 680ms each, stepping by 62ms up to a 310ms delay. With reduced motion, use instant opacity feedback.
 
