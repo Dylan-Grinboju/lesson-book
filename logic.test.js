@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addDays, addMonths, weekStart, weekday, defaultBillMonth, money, monthExtras, noticeLabel,
-  weekEntries, weekTotals, weekAgenda, lessonTone, monthSummary, yearByMonth, billId, slotsSummary, cancelledLesson, toggleBillStep, withPaidDate, moveLabel, slotLessonId, findSlotLesson, lessonPrice, hasSlot,
+  weekEntries, weekTotals, weekAgenda, lessonTone, monthSummary, monthIncome, yearByMonth, billId, slotsSummary, cancelledLesson, toggleBillStep, withPaidDate, moveLabel, slotLessonId, findSlotLesson, lessonPrice, hasSlot,
 } from './logic.js';
 
 const noa = { id: 'noa', name: 'נועה', price: 150, defaultPay: 'cash', slots: [{ id: 'a', weekday: 0, time: '16:00', from: '2026-11-01' }] };
@@ -99,12 +99,12 @@ test('cancellation fee is explicit and independent of notice and usual payment m
     const waived = cancelledLesson(charged, { notice, note: '', charge: false });
     assert.equal(waived.pay, null);
     assert.equal(waived.cancellationNote, '');
-    assert.equal(yearByMonth([waived], 2026)[10], 0);
-    assert.equal(yearByMonth([charged], 2026)[10], 135, 'editing does not mutate undo history');
+    assert.equal(monthSummary([noa], [waived], [], '2026-11').totals.open, 0);
+    assert.equal(monthSummary([noa], [charged], [], '2026-11').totals.open, 135, 'editing does not mutate undo history');
   }
 });
 
-test('fees are due at month end and count once as income without adding attendance', () => {
+test('fees are due at month end and count as income once paid without adding attendance', () => {
   const fee = {
     id: 'fee', studentId: noa.id, slotDate: WEEK, slotTime: '16:00', date: '2026-12-01', time: '14:00',
     status: 'absent', price: 135, pay: 'month', notice: { amount: 1, unit: 'hours' },
@@ -116,7 +116,9 @@ test('fees are due at month end and count once as income without adding attendan
   assert.deepEqual(rows[0].lessons, [fee]);
   assert.deepEqual(totals, { count: 0, total: 135, monthly: 135, cash: 0, open: 135, missingReceipts: 1 });
   assert.equal(monthSummary([noa], lessons, [], '2026-11').rows.length, 0);
-  assert.equal(yearByMonth(lessons, 2026)[11], 135);
+  assert.equal(yearByMonth(lessons, [], 2026)[11], 0, 'not paid yet');
+  const paid = toggleBillStep(rows[0], '2026-12', 'paid', '2026-12-31');
+  assert.equal(yearByMonth(lessons, [paid], 2026)[11], 135);
 });
 
 test('rescheduling distinguishes earlier and later times on the same or different days', () => {
@@ -321,14 +323,38 @@ test('decimal prices add up and never look like a changed amount', () => {
   assert.equal(totals.open, 0);
 });
 
+test('income counts in the month the money arrived', () => {
+  const lesson = { studentId: 'itay', date: '2026-12-09', time: '17:00', status: 'held', pay: 'month', price: 120 };
+  const cash = { ...lesson, studentId: 'noa', pay: 'cash', price: 150 };
+  const lessons = [lesson, cash];
+  const at = (bills, month) => {
+    const { byStudent, ...sums } = monthIncome(lessons, bills, month);
+    assert.equal(yearByMonth(lessons, bills, Number(month.slice(0, 4)))[Number(month.slice(5)) - 1], sums.total, 'the bar matches the total');
+    return { ...sums, ...Object.fromEntries(byStudent) };
+  };
+  const none = { cash: 0, monthly: 0, total: 0 };
+  const cashOnly = { cash: 150, monthly: 0, total: 150, noa: 150 };
+  assert.deepEqual(at([], '2026-12'), cashOnly, 'an unpaid bill is not income yet');
+  const row = monthSummary([itay], lessons, [], '2026-12').rows[0];
+  const paid = toggleBillStep(row, '2026-12', 'paid', '2027-01-01');
+  assert.deepEqual(at([paid], '2026-12'), cashOnly);
+  assert.deepEqual(at([paid], '2027-01'), { cash: 0, monthly: 120, total: 120, itay: 120 });
+  const moved = withPaidDate(paid, '2026-12-31', '2027-01-01');
+  assert.deepEqual(at([moved], '2026-12'), { cash: 150, monthly: 120, total: 270, noa: 150, itay: 120 }, 'a corrected date moves the money');
+  assert.deepEqual(at([moved], '2027-01'), none);
+  assert.equal(at([{ ...paid, paidAt: undefined }], '2026-12').monthly, 120, 'without a date it stays in the billed month');
+  assert.equal(at([{ ...paid, paidAmount: 100 }], '2027-01').total, 100, 'what was paid, not what is billed now');
+  assert.deepEqual(at([{ ...paid, paid: false }], '2027-01'), none);
+});
+
 test('year totals and slot summary', () => {
   const lessons = [
-    { studentId: 'noa', date: '2026-01-05', status: 'held', price: 100 },
-    { studentId: 'noa', date: '2026-01-12', status: 'held', price: 100 },
+    { studentId: 'noa', date: '2026-01-05', status: 'held', pay: 'cash', price: 100 },
+    { studentId: 'noa', date: '2026-01-12', status: 'held', pay: 'cash', price: 100 },
     { studentId: 'noa', date: '2026-03-01', status: 'absent', price: 100 },
-    { studentId: 'noa', date: '2025-12-01', status: 'held', price: 100 },
+    { studentId: 'noa', date: '2025-12-01', status: 'held', pay: 'cash', price: 100 },
   ];
-  const y = yearByMonth(lessons, 2026);
+  const y = yearByMonth(lessons, [], 2026);
   assert.equal(y[0], 200);
   assert.equal(y[2], 0);
   assert.equal(y.reduce((a, b) => a + b), 200);
@@ -337,7 +363,7 @@ test('year totals and slot summary', () => {
     { id: 'e1', month: '2026-01', amount: '30', createdAt: '2026-01-02T10:00:00Z' },
     { id: 'e3', month: '2025-01', amount: 999 },
   ];
-  assert.equal(yearByMonth(lessons, 2026, extras)[0], 280);
+  assert.equal(yearByMonth(lessons, [], 2026, extras)[0], 280);
   const jan = monthExtras(extras, '2026-01');
   assert.deepEqual(jan.list.map((e) => e.id), ['e1', 'e2']);
   assert.equal(jan.total, 80);

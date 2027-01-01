@@ -6,7 +6,7 @@ import {
   DAYS, DAYS_SHORT, toISO, addDays, weekday, weekStart, monthOf, addMonths, shortDate, monthLabel,
   slotStart, restoreStudent, mergeEdits,
   defaultBillMonth, money, monthExtras, noticeLabel, cancelledLesson, isBillable, moveLabel,
-  weekAgenda, monthSummary, yearByMonth, toggleBillStep, withPaidDate, firstPaidDate, slotsSummary, isMoved, lessonTone, lessonPrice, findSlotLesson, slotLessonId, hasSlot,
+  weekAgenda, monthSummary, monthIncome, yearByMonth, toggleBillStep, withPaidDate, firstPaidDate, slotsSummary, isMoved, lessonTone, lessonPrice, findSlotLesson, slotLessonId, hasSlot,
 } from './logic.js';
 
 const root = document.getElementById('app');
@@ -777,21 +777,26 @@ function renderIncome() {
   const year = Number(month.slice(0, 4));
   const summary = monthSummary(S.data.students, S.data.lessons, S.data.bills, month);
   const { totals } = summary;
-  const rows = summary.rows.filter((r) => r.lessons.length);
+  const income = monthIncome(S.data.lessons, S.data.bills, month);
+  const counts = new Map(summary.rows.map((r) => [r.student.id, r.count]));
+  const rows = S.data.students
+    .map((student) => ({ student, count: counts.get(student.id) || 0, amount: income.byStudent.get(student.id) || 0 }))
+    .filter((r) => r.count || r.amount)
+    .sort((a, b) => b.amount - a.amount || a.student.name.localeCompare(b.student.name, 'he'));
   const extras = monthExtras(S.data.extraIncome, month);
-  const months = yearByMonth(S.data.lessons, year, S.data.extraIncome);
+  const months = yearByMonth(S.data.lessons, S.data.bills, year, S.data.extraIncome);
   const yearTotal = months.reduce((a, b) => a + b, 0);
   const max = Math.max(...months, 1);
   const cur = Number(month.slice(5, 7)) - 1;
 
   let html = header('הכנסות', monthLabel(month), 'income-prev', 'income-next');
   html += `<div class="cards">
-    <div class="card"><small>סה״כ החודש</small><b>${m(totals.total + extras.total)}</b>${extras.total ? `<small>שיעורים ${m(totals.total)}</small><small>נוספות ${m(extras.total)}</small>` : ''}</div>
+    <div class="card"><small>סה״כ החודש</small><b>${m(income.total + extras.total)}</b>${extras.total ? `<small>שיעורים ${m(income.total)}</small><small>נוספות ${m(extras.total)}</small>` : ''}</div>
     <div class="card"><small>שיעורים</small><b>${num(totals.count)}</b></div>
   </div>
   <div class="cards breakdown">
-    <div class="card"><small>מזומן</small><b>${m(totals.cash)}</b></div>
-    <div class="card"><small>סוף חודש</small><b>${m(totals.monthly)}</b>${totals.open ? `<small class="warntext">מתוכם ${m(totals.open)} עוד לא שולמו</small>` : ''}</div>
+    <div class="card"><small>מזומן</small><b>${m(income.cash)}</b></div>
+    <div class="card"><small>סוף חודש</small><b>${m(income.monthly)}</b>${totals.open ? `<small class="warntext">${m(totals.open)} על שיעורי החודש עוד לא שולמו</small>` : ''}</div>
   </div>
   <h2 class="chart-title">הכנסות ב־${year} <span>${m(yearTotal)}</span></h2>
   <div class="bars" dir="ltr">${months
@@ -810,12 +815,11 @@ function renderIncome() {
   </details>`;
 
   if (rows.length) {
-    html += `<table class="table"><thead><tr><th>תלמיד</th><th>שיעורים</th><th>סכום</th></tr></thead><tbody>${[...rows]
-      .sort((a, b) => b.total - a.total)
-      .map((r) => `<tr><td><bdi>${esc(r.student.name)}</bdi></td><td>${num(r.count)}</td><td>${m(r.total)}</td></tr>`)
+    html += `<table class="table"><thead><tr><th>תלמיד</th><th>שיעורים</th><th>סכום</th></tr></thead><tbody>${rows
+      .map((r) => `<tr><td><bdi>${esc(r.student.name)}</bdi></td><td>${num(r.count)}</td><td>${m(r.amount)}</td></tr>`)
       .join('')}</tbody></table>`;
   } else {
-    html += `<p class="muted empty">אין שיעורים שהתקיימו בחודש הזה</p>`;
+    html += `<p class="muted empty">אין שיעורים או תשלומים בחודש הזה</p>`;
   }
   return html;
 }

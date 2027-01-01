@@ -56,7 +56,7 @@ test('compressed snapshots round trip ten years and reject missing, corrupt and 
   const copy = await unpack('owner', meta, parts);
   assert.deepEqual(copy, data);
   assert.deepEqual(changes(data, copy), []);
-  assert.deepEqual(yearByMonth(copy.lessons, 2020, copy.extraIncome), Array(12).fill(24260));
+  assert.deepEqual(yearByMonth(copy.lessons, copy.bills, 2020, copy.extraIncome), Array(12).fill(24260));
   await assert.rejects(unpack('other', meta, parts));
   await assert.rejects(unpack('owner', meta, parts.slice(1)));
   parts[0][0] ^= 1;
